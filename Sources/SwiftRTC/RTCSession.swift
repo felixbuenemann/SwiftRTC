@@ -255,7 +255,8 @@ public final class RTCSession {
     public func addRoute(id: Int, remoteAddress: Data, port: UInt16, now: UInt64) throws {
         try engine.addRoute(id: id, remoteAddress: remoteAddress, port: port, now: now)
     }
-    public func removeRoute(_ id: Int) throws { try engine.removeRoute(id) }
+    /// Removing the selected route ends the call with a network failure, carrying `reason`.
+    public func removeRoute(_ id: Int, reason: String? = nil) throws { try engine.removeRoute(id, reason: reason) }
     public func checkConsent(now: UInt64) throws { try engine.checkConsent(now: now) }
     /// When the selected route last answered a consent check, any datagram last arrived and
     /// audio last arrived, on the owner's monotonic millisecond clock.
