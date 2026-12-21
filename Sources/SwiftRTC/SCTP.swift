@@ -1,5 +1,3 @@
-// Ported from the user-owned WatchGPT SwiftRTC stack (5c0d1044f9a6).
-// Teamz changes and provenance are documented in docs/rtc.md.
 import Foundation
 
 /// Limited SCTP/DCEP association for one reliable ordered text/binary channel.
@@ -63,7 +61,7 @@ final class RTCSCTP {
         return values.min()
     }
 
-    init(remotePort: UInt16, channelLabel: String = "teamz-events", maximumMessageSize: Int = 65536) throws {
+    init(remotePort: UInt16, channelLabel: String = "events", maximumMessageSize: Int = 65536) throws {
         guard !channelLabel.isEmpty, channelLabel.utf8.count <= 256, (1...65536).contains(maximumMessageSize) else { throw SwiftRTCError("Invalid SCTP channel configuration.") }
         self.channelLabel = Data(channelLabel.utf8); self.maximumMessageSize = maximumMessageSize
         self.remotePort = remotePort

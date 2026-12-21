@@ -1,5 +1,3 @@
-// Ported from the user-owned WatchGPT SwiftRTC stack (5c0d1044f9a6).
-// Teamz changes and provenance are documented in docs/rtc.md.
 import Foundation
 import CryptoKit
 import CommonCrypto
@@ -46,7 +44,8 @@ struct RTCIdentity {
     let certificate: Data
     var fingerprint: Data { RTCCrypto.sha256(certificate) }
 
-    init() throws {
+    /// `name` is the certificate's common name.
+    init(name: String = "SwiftRTC") throws {
         func node(_ tag: UInt8, _ contents: Data) -> Data {
             var result = Data([tag])
             if contents.count < 128 { result.append(UInt8(contents.count)) }
@@ -56,7 +55,7 @@ struct RTCIdentity {
         }
         func sequence(_ contents: Data) -> Data { node(0x30, contents) }
         let signatureAlgorithm = sequence(node(0x06, Data([0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x02])))
-        let name = sequence(node(0x31, sequence(node(0x06, Data([0x55,0x04,0x03])) + node(0x0c, Data("Teamz".utf8)))))
+        let name = sequence(node(0x31, sequence(node(0x06, Data([0x55,0x04,0x03])) + node(0x0c, Data(name.utf8)))))
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0); formatter.dateFormat = "yyMMddHHmmss'Z'"
         let before = formatter.string(from: Date.now.addingTimeInterval(-86400))

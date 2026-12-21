@@ -10,6 +10,10 @@ public final class NativeRTCSession {
         public var allowsDirectCameraUpgrade: Bool
         public var dataChannelEnabled: Bool
         public var dataChannelOptional: Bool
+        /// Written into the SDP (`s=`), as the RTCP CNAME and stream IDs (lowercased) and as the
+        /// DTLS certificate's common name: 1 to 32 ASCII letters, digits, `-` or `_`.
+        public var name: String
+        /// The data channel's label, 1 to 255 bytes. Some peers expect a particular one.
         public var channelLabel: String
         public var maximumDatagramBytes: Int
         /// Diagnostic compatibility option; default offers the "webrtc" ALPN.
@@ -25,7 +29,7 @@ public final class NativeRTCSession {
         /// Hand every received Opus packet on as it arrives, as `.opusPacket`, for the
         /// owner's own jitter buffer. Off, the transport times the playout itself.
         public var audioPassThrough = false
-        public init(videoEnabled: Bool = true, dataChannelEnabled: Bool = true, channelLabel: String = "teamz-events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) {
+        public init(videoEnabled: Bool = true, name: String = "SwiftRTC", dataChannelEnabled: Bool = true, channelLabel: String = "events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) {
             self.allowsDirectPresentation = allowsDirectPresentation
             self.allowsDirectCameraUpgrade = allowsDirectCameraUpgrade
             self.receiveVideoRTX = receiveVideoRTX
@@ -38,6 +42,7 @@ public final class NativeRTCSession {
             self.additionalSendReceiveVideoSections = additionalSendReceiveVideoSections
             self.videoEnabled = videoEnabled; self.dataChannelEnabled = dataChannelEnabled; self.channelLabel = channelLabel; self.maximumDatagramBytes = maximumDatagramBytes; self.omitDTLSALPN = omitDTLSALPN
             self.dataChannelOptional = dataChannelOptional
+            self.name = name
         }
     }
     public struct Candidate: Sendable, Equatable {
@@ -164,7 +169,7 @@ public final class NativeRTCSession {
     }
     private let engine: SwiftRTCEngine
     public init(configuration: Configuration = .init()) throws {
-        engine = try SwiftRTCEngine(videoEnabled: configuration.videoEnabled, dataChannelEnabled: configuration.dataChannelEnabled, channelLabel: configuration.channelLabel,
+        engine = try SwiftRTCEngine(videoEnabled: configuration.videoEnabled, name: configuration.name, dataChannelEnabled: configuration.dataChannelEnabled, channelLabel: configuration.channelLabel,
             maximumDatagramBytes: configuration.maximumDatagramBytes, omitDTLSALPN: configuration.omitDTLSALPN, additionalReceiveVideoSections: configuration.additionalReceiveVideoSections, additionalSendReceiveVideoSections: configuration.additionalSendReceiveVideoSections, receiveVideoRTX: configuration.receiveVideoRTX, receiveOnlySharingVideo: configuration.receiveOnlySharingVideo, advertiseDataWireSSRC: configuration.advertiseDataWireSSRC, reserveSharingSender: configuration.reserveSharingSender, h264Profile: configuration.h264Profile, offerReducedSizeRTCP: configuration.offerReducedSizeRTCP, dataChannelOptional: configuration.dataChannelOptional, allowsDirectPresentation: configuration.allowsDirectPresentation, allowsDirectCameraUpgrade: configuration.allowsDirectCameraUpgrade)
         engine.audioPassThrough = configuration.audioPassThrough
     }

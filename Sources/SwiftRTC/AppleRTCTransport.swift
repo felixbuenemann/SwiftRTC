@@ -79,7 +79,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
     private let videoBuffer: EncodedVideoFrameBuffer
     private let coalesceVideo: Bool
     private let continuation: AsyncStream<Event>.Continuation
-    private let queue = DispatchQueue(label: "teamz.rtc.transport", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "swiftrtc.transport", qos: .userInitiated)
     private let session: NativeRTCSession
     private var routes: [Int: NWConnection] = [:]
     private var routeAddresses: [Int: Address] = [:]

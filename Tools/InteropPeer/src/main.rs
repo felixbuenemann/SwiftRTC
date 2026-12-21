@@ -1,4 +1,5 @@
-//! Local-only Teamz test peer: real ICE/DTLS/SRTP, Opus/H.264 echo, and SCTP events.
+//! Local-only SwiftRTC test peer: real ICE/DTLS/SRTP, Opus/H.264 echo, and SCTP events.
+//! Signaling listens on SWIFTRTC_PEER_PORT (default 18775) and UDP on the next port.
 //! No API key or external service. Never bind this diagnostic to a public interface.
 use std::io::{Read, Write};
 use std::collections::HashSet;
@@ -12,10 +13,11 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let udp = UdpSocket::bind("127.0.0.1:18776")?;
+    let port: u16 = std::env::var("SWIFTRTC_PEER_PORT").ok().and_then(|value| value.parse().ok()).unwrap_or(18775);
+    let udp = UdpSocket::bind(("127.0.0.1", port + 1))?;
     udp.set_nonblocking(true)?;
     let local: SocketAddr = udp.local_addr()?;
-    let listener = TcpListener::bind("127.0.0.1:18775")?;
+    let listener = TcpListener::bind(("127.0.0.1", port))?;
     let (offers, requests) = mpsc::channel();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -64,18 +66,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-    println!("Teamz local WebRTC peer ready on 127.0.0.1:18775 (signaling), :18776 (UDP)");
+    println!("SwiftRTC local WebRTC peer ready on 127.0.0.1:{} (signaling), :{} (UDP)", port, port + 1);
     let mut rtc: Option<Rtc> = None;
     let mut event_channel = None;
     let mut meeting_channel = None;
-    let require_offered_port = std::env::var("TEAMZ_PEER_REQUIRE_OFFER_PORT").as_deref() == Ok("1");
+    let require_offered_port = std::env::var("SWIFTRTC_PEER_REQUIRE_OFFER_PORT").as_deref() == Ok("1");
     let mut offered_port: Option<u16> = None;
     let mut buffer = [0; 2048];
     let mut media_packets = 0_u64;
     // Test-only network loss: reproducible per RTP sequence, including retransmits.
-    let loss_percent: u64 = std::env::var("TEAMZ_PEER_AUDIO_LOSS").ok()
+    let loss_percent: u64 = std::env::var("SWIFTRTC_PEER_AUDIO_LOSS").ok()
         .and_then(|v| v.parse().ok()).filter(|v| *v <= 20).unwrap_or(0);
-    let incoming_loss: u64 = std::env::var("TEAMZ_PEER_IN_AUDIO_LOSS").ok()
+    let incoming_loss: u64 = std::env::var("SWIFTRTC_PEER_IN_AUDIO_LOSS").ok()
         .and_then(|v| v.parse().ok()).filter(|v| *v <= 20).unwrap_or(0);
     let mut incoming_seed: u64 = 0x41ab42;
     let mut incoming_seen: u64 = 0;
@@ -83,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut loss_seed: u64 = 0x91ab42;
     let mut audio_seen: u64 = 0;
     let mut dropped_sequences = HashSet::<u16>::new();
-    let telephone_rate = if std::env::var("TEAMZ_PEER_TELEPHONE_EVENT_RATE").as_deref() == Ok("8000") {
+    let telephone_rate = if std::env::var("SWIFTRTC_PEER_TELEPHONE_EVENT_RATE").as_deref() == Ok("8000") {
         Frequency::EIGHT_KHZ
     } else {
         Frequency::FORTY_EIGHT_KHZ
@@ -93,7 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             offered_port = offer.lines().find_map(|line| line.strip_prefix("m=audio ")?.split_whitespace().next()?.parse().ok());
             let mut config = Rtc::builder()
                 .clear_codecs()
-                .enable_opus(true, std::env::var("TEAMZ_PEER_RED").as_deref() == Ok("1"))
+                .enable_opus(true, std::env::var("SWIFTRTC_PEER_RED").as_deref() == Ok("1"))
                 .enable_h264(true)
                 .set_ice_lite(false)
                 .set_reordering_size_video(4)
@@ -115,7 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .sdp_api()
                 .accept_offer(SdpOffer::from_sdp_string(&offer)?)?;
             let mut answer_sdp = answer.to_sdp_string();
-            if std::env::var("TEAMZ_PEER_REJECT_VIDEO").as_deref() == Ok("1") {
+            if std::env::var("SWIFTRTC_PEER_REJECT_VIDEO").as_deref() == Ok("1") {
                 // Keep the live peer's audio/ICE state; reject video in the emitted test answer.
                 answer_sdp = answer_sdp.lines().map(|line| {
                     if let Some(rest) = line.strip_prefix("m=video ") {
@@ -130,7 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             meeting_channel = None;
             media_packets = 0; audio_seen = 0; loss_seed = 0x91ab42; dropped_sequences.clear();
             incoming_seen = 0; incoming_seed = 0x41ab42; incoming_drops.clear();
-            println!("Accepted Teamz offer");
+            println!("Accepted offer");
         }
         if let Some(peer) = rtc.as_mut() {
             while let Ok((size, source)) = udp.recv_from(&mut buffer) {
@@ -171,17 +173,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         udp.send_to(data, packet.destination)?;
                     }
-                    Output::Event(Event::Connected) => println!("Secure Teamz test peer connected"),
-                    Output::Event(Event::ChannelOpen(id, label)) if label == "teamz-events" => {
+                    Output::Event(Event::Connected) => println!("Secure test peer connected"),
+                    Output::Event(Event::ChannelOpen(id, label)) if label == "main-channel" => {
+                        meeting_channel = Some(id);
+                    }
+                    // Any other label is the application's event channel.
+                    Output::Event(Event::ChannelOpen(id, label)) => {
                         event_channel = Some(id);
                         peer.channel(id).unwrap().write(
                             false,
                             br#"{"type":"session.started","session":{"id":"local-loopback"}}"#,
                         )?;
-                        println!("teamz-events channel open");
-                    }
-                    Output::Event(Event::ChannelOpen(id, label)) if label == "main-channel" => {
-                        meeting_channel = Some(id);
+                        println!("{} channel open", label);
                     }
                     Output::Event(Event::MediaData(media)) if media.params.spec().codec == Codec::Tele => {
                         if let (Some(id), CodecExtra::Tele(event)) = (event_channel, media.codec_extra) {

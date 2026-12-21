@@ -1,5 +1,3 @@
-// Ported from the user-owned WatchGPT SwiftRTC stack (5c0d1044f9a6).
-// Teamz changes and provenance are documented in docs/rtc.md.
 import Foundation
 
 enum RTCMediaDirection: String, CaseIterable, Sendable {
@@ -381,7 +379,8 @@ struct RTCSDP: Sendable {
         return profile
     }
 
-    static func offer(ufrag: String, password: String, fingerprint: Data, ssrc: UInt32, videoSSRC: UInt32? = nil, tlsID: String = UUID().uuidString.lowercased(), dataChannelEnabled: Bool = true, additionalReceiveVideoSections: Int = 0, extraSendVideoSSRCs: [UInt32] = [], receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, dataWireSSRC: UInt32? = nil, sharingSenderSSRC: UInt32? = nil, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false) throws -> String {
+    static func offer(ufrag: String, password: String, fingerprint: Data, ssrc: UInt32, videoSSRC: UInt32? = nil, tlsID: String = UUID().uuidString.lowercased(), dataChannelEnabled: Bool = true, additionalReceiveVideoSections: Int = 0, extraSendVideoSSRCs: [UInt32] = [], receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, dataWireSSRC: UInt32? = nil, sharingSenderSSRC: UInt32? = nil, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, name: String = "SwiftRTC") throws -> String {
+        let cname = name.lowercased()
         guard (0...19).contains(additionalReceiveVideoSections),
               (!receiveOnlySharingVideo || (videoSSRC != nil && additionalReceiveVideoSections < 19)),
               dataWireSSRC.map({ dataChannelEnabled && $0 > 1 && $0 != ssrc && $0 != videoSSRC && $0 != sharingSenderSSRC && !extraSendVideoSSRCs.contains($0) }) ?? true,
@@ -402,19 +401,19 @@ struct RTCSDP: Sendable {
         let applicationMID = String(videoSSRC == nil ? 1 : 2 + additionalReceiveVideoSections + (receiveOnlySharingVideo ? 1 : 0))
         let bundleMIDs = ["0"] + videoMIDs + (receiveOnlySharingVideo ? [sharingMID] : []) + (dataChannelEnabled ? [applicationMID] : [])
         let reservedChannels = !extraSendVideoSSRCs.isEmpty || sharingSenderSSRC != nil
-        let audioStream = reservedChannels ? "teamz-audio" : "teamz"
-        let cameraStream = reservedChannels ? "teamz-video" : "teamz"
+        let audioStream = reservedChannels ? cname + "-audio" : cname
+        let cameraStream = reservedChannels ? cname + "-video" : cname
         let eventPayloads = RTCTelephoneEvents.offered.map { String($0.payloadType) }.joined(separator: " ")
-        var lines = ["v=0", "o=- 1 1 IN IP4 0.0.0.0", "s=Teamz", "t=0 0", "a=group:BUNDLE \(bundleMIDs.joined(separator: " "))", "a=msid-semantic: WMS \(reservedChannels ? "*" : "teamz")", "a=ice-options:trickle",
+        var lines = ["v=0", "o=- 1 1 IN IP4 0.0.0.0", "s=\(name)", "t=0 0", "a=group:BUNDLE \(bundleMIDs.joined(separator: " "))", "a=msid-semantic: WMS \(reservedChannels ? "*" : cname)", "a=ice-options:trickle",
             "m=audio 9 UDP/TLS/RTP/SAVPF 111 97 \(eventPayloads)", "c=IN IP4 0.0.0.0", "a=mid:0", "a=sendrecv", "a=rtcp-mux"] + transport + [
-            "a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1", "a=rtpmap:97 red/48000/2", "a=fmtp:97 111/111", "a=rtcp-fb:111 nack", "a=ssrc:\(ssrc) cname:teamz", "a=ssrc:\(ssrc) msid:\(audioStream) microphone", "a=msid:\(audioStream) microphone"]
+            "a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1", "a=rtpmap:97 red/48000/2", "a=fmtp:97 111/111", "a=rtcp-fb:111 nack", "a=ssrc:\(ssrc) cname:\(cname)", "a=ssrc:\(ssrc) msid:\(audioStream) microphone", "a=msid:\(audioStream) microphone"]
         lines += RTCTelephoneEvents.offered.flatMap(\.attributes)
         if let videoSSRC {
             lines += ["m=video 9 UDP/TLS/RTP/SAVPF \(videoFormats)", "c=IN IP4 0.0.0.0", "a=mid:1", "a=sendrecv", "a=rtcp-mux"] + transport + [
                 "a=rtpmap:107 H264/90000", "a=fmtp:107 \(h264Format)",
             ] + (Self.offeredVideoNACK ? ["a=rtcp-fb:107 nack"] : []) + [
                 "a=rtcp-fb:107 nack pli", "a=extmap:1 urn:ietf:params:rtp-hdrext:sdes:mid",
-                "a=ssrc:\(videoSSRC) cname:teamz", "a=ssrc:\(videoSSRC) msid:\(cameraStream) camera", "a=msid:\(cameraStream) camera"] + rtxLines + reducedRTCP
+                "a=ssrc:\(videoSSRC) cname:\(cname)", "a=ssrc:\(videoSSRC) msid:\(cameraStream) camera", "a=msid:\(cameraStream) camera"] + rtxLines + reducedRTCP
         }
         if videoSSRC != nil, additionalReceiveVideoSections > 0 {
             for mid in 2...(1 + additionalReceiveVideoSections) {
@@ -424,7 +423,7 @@ struct RTCSDP: Sendable {
                     "a=rtpmap:107 H264/90000", "a=fmtp:107 \(h264Format)",
                     "a=rtcp-fb:107 nack", "a=rtcp-fb:107 nack pli", "a=extmap:1 urn:ietf:params:rtp-hdrext:sdes:mid"] + rtxLines + reducedRTCP
                 if sending {
-                    lines += ["a=ssrc:\(extraSendVideoSSRCs[extraIndex]) cname:teamz", "a=ssrc:\(extraSendVideoSSRCs[extraIndex]) msid:- camera-\(mid)", "a=msid:- camera-\(mid)"]
+                    lines += ["a=ssrc:\(extraSendVideoSSRCs[extraIndex]) cname:\(cname)", "a=ssrc:\(extraSendVideoSSRCs[extraIndex]) msid:- camera-\(mid)", "a=msid:- camera-\(mid)"]
                 }
             }
         }
@@ -435,7 +434,7 @@ struct RTCSDP: Sendable {
                 "a=rtpmap:107 H264/90000", "a=fmtp:107 \(h264Format)",
                 "a=rtcp-fb:107 nack", "a=rtcp-fb:107 nack pli", "a=extmap:1 urn:ietf:params:rtp-hdrext:sdes:mid"] + rtxLines + reducedRTCP
             if let sharingSenderSSRC {
-                lines += ["a=ssrc:\(sharingSenderSSRC) cname:teamz", "a=ssrc:\(sharingSenderSSRC) msid:- sharing", "a=msid:- sharing"]
+                lines += ["a=ssrc:\(sharingSenderSSRC) cname:\(cname)", "a=ssrc:\(sharingSenderSSRC) msid:- sharing", "a=msid:- sharing"]
             }
         }
         if dataChannelEnabled {

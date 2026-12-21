@@ -66,14 +66,14 @@ private func waitForSignal(_ semaphore: DispatchSemaphore, seconds: Int) -> Bool
 }
 
 /// Binds an ephemeral loopback listener only. Opt in where local networking is permitted.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_NETWORK_TEST"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_NETWORK_TEST"] == "1"))
 func appleTransportSendsICEOnReadyLoopbackRoute() async throws {
     let parameters = NWParameters.udp
     parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
     let listener = try NWListener(using: parameters)
     let ready = DispatchSemaphore(value: 0)
     let received = DispatchSemaphore(value: 0)
-    let queue = DispatchQueue(label: "teamz.rtc.loopback-test")
+    let queue = DispatchQueue(label: "swiftrtc.loopback-test")
     listener.stateUpdateHandler = { state in if case .ready = state { ready.signal() } }
     listener.newConnectionHandler = { connection in
         connection.start(queue: queue)
@@ -98,10 +98,10 @@ func appleTransportSendsICEOnReadyLoopbackRoute() async throws {
 }
 private struct TransportInteropTimeout: Error {}
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_VIDEO_RR"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_VIDEO_RR"] == "1"))
 func appleTransportReceivesIndependentVideoReports() async throws {
     let transport = try AppleRTCTransport(configuration: .init(dataChannelEnabled: false))
-    var request = URLRequest(url: URL(string: "http://127.0.0.1:18775/session")!)
+    var request = URLRequest(url: interopPeerURL)
     request.httpMethod = "POST"
     request.httpBody = Data(try await transport.makeOffer().utf8)
     request.setValue("application/sdp", forHTTPHeaderField: "Content-Type")
@@ -151,12 +151,12 @@ func appleTransportReceivesIndependentVideoReports() async throws {
     }
 }
 
-/// Requires the separate loopback-only str0m fixture on ports 18775/18776.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_NETWORK_INTEROP"] == "1"))
+/// Requires the separate loopback-only Tools/InteropPeer (see interopPeerURL).
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_NETWORK_INTEROP"] == "1"))
 func appleTransportInteroperatesWithIndependentPeer() async throws {
-    let omitALPN = ProcessInfo.processInfo.environment["TEAMZ_RTC_NO_ALPN"] == "1"
+    let omitALPN = ProcessInfo.processInfo.environment["SWIFTRTC_NO_ALPN"] == "1"
     let transport = try AppleRTCTransport(configuration: .init(dataChannelEnabled: true, omitDTLSALPN: omitALPN))
-    var request = URLRequest(url: URL(string: "http://127.0.0.1:18775/session")!)
+    var request = URLRequest(url: interopPeerURL)
     request.httpMethod = "POST"
     request.httpBody = Data(try await transport.makeOffer().utf8)
     request.setValue("application/sdp", forHTTPHeaderField: "Content-Type")
@@ -214,11 +214,11 @@ func appleTransportInteroperatesWithIndependentPeer() async throws {
 #endif
 #if canImport(Network) && !os(watchOS)
 /// The same independent peer, with an RTP-only offer and no SCTP association.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_RTP_ONLY"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_RTP_ONLY"] == "1"))
 func appleTransportRTPOnlyInteroperatesWithIndependentPeer() async throws {
     let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     do {
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:18775/session")!)
+        var request = URLRequest(url: interopPeerURL)
         request.httpMethod = "POST"
         let offer = try await transport.makeOffer()
         #expect(!offer.contains("m=application"))
@@ -272,7 +272,7 @@ import Darwin
 
 /// The fixture is configured to discard traffic from any port other than the
 /// port in the offer. Its echo therefore checks the retained bidirectional socket.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_HOST_CANDIDATES"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func hostCandidatePortCarriesICEAndMediaAndCloses() async throws {
     let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let probe = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
@@ -299,7 +299,7 @@ func hostCandidatePortCarriesICEAndMediaAndCloses() async throws {
             } }
         }
         #expect(bindProbe() != 0)
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:18775/session")!)
+        var request = URLRequest(url: interopPeerURL)
         request.httpMethod = "POST"; request.httpBody = Data(offer.utf8)
         request.setValue("application/sdp", forHTTPHeaderField: "Content-Type"); request.timeoutInterval = 3
         let (answer, response) = try await URLSession.shared.data(for: request)
@@ -342,7 +342,7 @@ func hostCandidatePortCarriesICEAndMediaAndCloses() async throws {
     } catch { await transport.close(); throw error }
 }
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_HOST_CANDIDATES"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func cancellingHostEventConsumerReleasesSocket() async throws {
     let transport = try AppleRTCTransport()
     let offer = try await transport.makeOfferWithHostCandidates()
@@ -363,7 +363,7 @@ func cancellingHostEventConsumerReleasesSocket() async throws {
 }
 #endif
 #if canImport(Network) && !os(watchOS)
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_HOST_CANDIDATES"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func unknownSourceDatagramsAreCountedAndNeverAdmitted() async throws {
     let transport = try AppleRTCTransport()
     do {

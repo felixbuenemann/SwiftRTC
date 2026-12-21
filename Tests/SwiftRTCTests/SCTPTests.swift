@@ -7,8 +7,8 @@ import Testing
 private struct SCTPPeer {
     let association: RTCSCTP
     let localTag: UInt32
-    init(window: UInt32 = 65536) throws {
-        association = try RTCSCTP(remotePort: 5000)
+    init(window: UInt32 = 65536, label: String = "events") throws {
+        association = try RTCSCTP(remotePort: 5000, channelLabel: label)
         try association.start(now: 0)
         let initial = try #require(association.takeOutput().first)
         var reader = RTCReader(Data(initial.dropFirst(16)))
@@ -110,4 +110,18 @@ private struct SCTPPeer {
     #expect(throws: SwiftRTCError.self) {
         try peer.association.receive(peer.data(Data([65]), tsn: 44, sequence: 1, ppid: 51, flags: 1), now: 32)
     }
+}
+
+@Test(arguments: ["events", "oai-events", "teamz-events", String(repeating: "l", count: 255)])
+func dcepOpenCarriesTheConfiguredLabel(_ label: String) throws {
+    let peer = try SCTPPeer(label: label)
+    let packet = try #require(peer.association.takeOutput().first { $0.count > 16 && $0[12] == 0 })
+    // Common header (12), DATA chunk header with TSN, stream, sequence and PPID (16).
+    let open = Data(packet.dropFirst(28))
+    var reader = RTCReader(open)
+    #expect(try reader.u8() == 3 && reader.u8() == 0, "DATA_CHANNEL_OPEN, reliable ordered")
+    _ = try reader.u16(); _ = try reader.u32()
+    #expect(Int(try reader.u16()) == label.utf8.count)
+    #expect(try reader.u16() == 0, "no protocol")
+    #expect(try reader.take(label.utf8.count) == Data(label.utf8))
 }

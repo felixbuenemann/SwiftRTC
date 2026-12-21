@@ -1,5 +1,3 @@
-// Ported from the user-owned WatchGPT SwiftRTC stack (5c0d1044f9a6).
-// Teamz changes and provenance are documented in docs/rtc.md.
 import Network
 
 /// A burst of UDP errors gets one bounded grace period, not a new deadline for

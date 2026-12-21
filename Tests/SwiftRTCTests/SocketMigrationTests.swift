@@ -117,7 +117,7 @@ import Testing
 /// Both ends on loopback host sockets. Adapted from WatchGPT's socket-swap test:
 /// the running call moves to a new socket, then its socket goes silent both ways
 /// and the quiet route moves it again; keys, counters and consent stay.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_HOST_CANDIDATES"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func runningCallMovesToANewSocketAndKeepsItsKeys() async throws {
     let caller = try AppleRTCTransport(configuration: .init(videoEnabled: false, dataChannelEnabled: false))
     let callee = try AppleRTCTransport(configuration: .init(videoEnabled: false, dataChannelEnabled: false))

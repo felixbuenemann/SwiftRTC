@@ -1,5 +1,5 @@
 [package]
-name = "teamz-rtc-interop-peer"
+name = "swiftrtc-interop-peer"
 version = "0.1.0"
 edition = "2024"
 publish = false

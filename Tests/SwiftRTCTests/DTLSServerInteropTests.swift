@@ -7,11 +7,11 @@ private struct ServerInteropTimeout: Error {}
 
 /// Local str0m fixture only. The wire-only passive offer forces its SDP answerer
 /// into the active role; the native production offer remains actpass.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_DTLS_SERVER_INTEROP"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_DTLS_SERVER_INTEROP"] == "1"))
 func serverDTLSInteroperatesWithIndependentActivePeer() async throws {
     let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     do {
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:18775/session")!)
+        var request = URLRequest(url: interopPeerURL)
         request.httpMethod = "POST"; request.timeoutInterval = 3
         let offer = try await transport.makeOffer()
         #expect(offer.contains("a=setup:actpass"))

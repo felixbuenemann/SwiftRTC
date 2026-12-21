@@ -23,7 +23,8 @@ extension RTCSDP {
     static func answer(to offer: String, ufrag: String, password: String, fingerprint: Data,
                        audioSSRC: UInt32, videoSSRC: UInt32?, h264Profile: H264Profile,
                        allowsDirectPresentation: Bool = true,
-                       meeting: MeetingAnswerOptions? = nil, wireMIDs: [String: String] = [:]) throws -> OfferAnswer {
+                       meeting: MeetingAnswerOptions? = nil, wireMIDs: [String: String] = [:], name: String = "SwiftRTC") throws -> OfferAnswer {
+        let cname = name.lowercased()
         let parts = try splitSections(offer)
         let sessionDirection = try RTCMediaDirection.parse(parts.session)
         let sections = try parts.media.map { try OfferedMedia($0, inheriting: sessionDirection) }
@@ -83,7 +84,7 @@ extension RTCSDP {
         let setup = remote.setup == "active" ? "passive" : "active"
         let hash = fingerprint.map { String(format: "%02X", $0) }.joined(separator: ":")
         let transport = ["a=ice-ufrag:\(ufrag)", "a=ice-pwd:\(password)", "a=fingerprint:sha-256 \(hash)", "a=setup:\(setup)"]
-        var answer = ["v=0", "o=- \(UInt64.random(in: 1...UInt64(Int64.max))) 1 IN IP4 0.0.0.0", "s=Teamz", time, "a=msid-semantic: WMS teamz"]
+        var answer = ["v=0", "o=- \(UInt64.random(in: 1...UInt64(Int64.max))) 1 IN IP4 0.0.0.0", "s=\(name)", time, "a=msid-semantic: WMS \(cname)"]
         if bundle.contains(audio.mid) {
             // Advertise the retained socket on the answer's audio BUNDLE tag.
             let tags = [audio.mid] + video.map(\.section.mid) + (data.map { [$0.mid] } ?? [])
@@ -99,7 +100,7 @@ extension RTCSDP {
                 if let red { answer += ["a=rtpmap:\(red) red/48000/2", "a=fmtp:\(red) \(opus)/\(opus)"] }
                 answer += telephoneEvents.flatMap(\.attributes)
                 if remote.audioNack { answer.append("a=rtcp-fb:\(opus) nack") }
-                answer += senderLines(ssrc: audioSSRC, track: "microphone")
+                answer += senderLines(ssrc: audioSSRC, track: "microphone", cname: cname)
             case let mid where mid == data?.mid:
                 answer += [section.mediaLine(port: "9", formats: [section.fields[3]]), "c=IN IP4 0.0.0.0", "a=mid:\(section.mid)"] + transport
                 answer += ["a=sctp-port:5000", "a=max-message-size:65536"]
@@ -107,7 +108,7 @@ extension RTCSDP {
             default:
                 if let selection = videoByMID[section.mid] {
                     answer += selection.answerLines(transport: transport, reducedSizeRTCP: meeting?.reducedSizeRTCP ?? false,
-                                                    advertiseReceiveLimits: meeting != nil)
+                                                    advertiseReceiveLimits: meeting != nil, cname: cname)
                 } else {
                     answer += [section.mediaLine(port: "0", formats: [section.fields[3]]), "c=IN IP4 0.0.0.0",
                                "a=mid:\(section.mid)", "a=inactive"]
@@ -168,7 +169,7 @@ private struct VideoSelection {
     let sharing: Bool
     var payloads: [UInt8] { [primary] + (rtx.map { [$0] } ?? []) }
 
-    func answerLines(transport: [String], reducedSizeRTCP: Bool, advertiseReceiveLimits: Bool) -> [String] {
+    func answerLines(transport: [String], reducedSizeRTCP: Bool, advertiseReceiveLimits: Bool, cname: String) -> [String] {
         let level = min(UInt8(profile.suffix(2), radix: 16) ?? 31, 31)
         let localProfile = profile.prefix(4) + String(format: "%02x", level)
         var format = "profile-level-id=\(localProfile);packetization-mode=1"
@@ -187,15 +188,15 @@ private struct VideoSelection {
         if let id = section.midExtension { lines.append("a=extmap:\(id) urn:ietf:params:rtp-hdrext:sdes:mid") }
         if reducedSizeRTCP && section.lines.contains("a=rtcp-rsize") { lines.append("a=rtcp-rsize") }
         if sharing { lines.append("a=label:applicationsharing-video") }
-        if let senderSSRC { lines += senderLines(ssrc: senderSSRC, track: sharing ? "sharing" : "camera") }
+        if let senderSSRC { lines += senderLines(ssrc: senderSSRC, track: sharing ? "sharing" : "camera", cname: cname) }
         return lines
     }
 }
 
 private func sdpLines(_ lines: [String]) -> String { lines.joined(separator: "\r\n") + "\r\n" }
 
-private func senderLines(ssrc: UInt32, track: String) -> [String] {
-    ["a=ssrc:\(ssrc) cname:teamz", "a=ssrc:\(ssrc) msid:teamz \(track)", "a=msid:teamz \(track)"]
+private func senderLines(ssrc: UInt32, track: String, cname: String) -> [String] {
+    ["a=ssrc:\(ssrc) cname:\(cname)", "a=ssrc:\(ssrc) msid:\(cname) \(track)", "a=msid:\(cname) \(track)"]
 }
 
 private struct OfferedMedia {

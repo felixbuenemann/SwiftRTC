@@ -3,9 +3,9 @@ import Foundation
 import Testing
 @testable import SwiftRTC
 
-// Opt in with TEAMZ_RTC_BENCH=1. These process-CPU timings measure this
+// Opt in with SWIFTRTC_BENCH=1. These process-CPU timings measure this
 // packet roundtrip only; they are not a prediction of whole-call CPU savings.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_BENCH"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_BENCH"] == "1"))
 func srtpPacketRoundtripBenchmark() throws {
     let payload = Data(repeating: 0x42, count: 960)
     let key = Data(repeating: 0x17, count: 16)

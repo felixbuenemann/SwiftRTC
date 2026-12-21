@@ -2,8 +2,8 @@
 import CoreMedia
 import Foundation
 
-/// Compressed-data bridge for TeamzMedia's hardware encoder and decoder.
-/// It copies compressed bytes only; pixel buffers stay NV12/IOSurface-backed in TeamzMedia.
+/// Compressed-data bridge between CoreMedia sample buffers (VideoToolbox's encoder
+/// output and decoder input) and RTP access units. It copies compressed bytes only.
 public final class H264SampleBufferBridge {
     private var sps: Data?
     private var pps: Data?

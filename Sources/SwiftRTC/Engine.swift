@@ -1,5 +1,3 @@
-// Ported from the user-owned WatchGPT SwiftRTC stack (5c0d1044f9a6).
-// Teamz changes and provenance are documented in docs/rtc.md.
 import Foundation
 
 /// Socket-free custom Swift WebRTC engine. Its owner serializes calls and owns
@@ -30,6 +28,8 @@ final class SwiftRTCEngine {
     private let dataChannelOptional: Bool
     private let omitDTLSALPN: Bool
     private let channelLabel: String
+    /// Written into the SDP, as the RTCP CNAME (lowercased) and as the certificate's name.
+    let name: String
     private let maximumDatagramBytes: Int
     private let receiveVideoRTX: Bool
     private let h264Profile: H264Profile
@@ -307,10 +307,13 @@ final class SwiftRTCEngine {
         return earliest
     }
 
-    init(videoEnabled: Bool = false, dataChannelEnabled: Bool = true, channelLabel: String = "teamz-events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) throws {
+    init(videoEnabled: Bool = false, name: String = "SwiftRTC", dataChannelEnabled: Bool = true, channelLabel: String = "events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) throws {
         guard (0...19).contains(additionalReceiveVideoSections), (!receiveOnlySharingVideo || (videoEnabled && additionalReceiveVideoSections < 19)),
               (!advertiseDataWireSSRC || dataChannelEnabled), (!reserveSharingSender || receiveOnlySharingVideo), (0...5).contains(additionalSendReceiveVideoSections), additionalSendReceiveVideoSections <= additionalReceiveVideoSections, videoEnabled || additionalReceiveVideoSections == 0,
-              (256...1450).contains(maximumDatagramBytes), !channelLabel.isEmpty, channelLabel.utf8.count <= 256 else { throw SwiftRTCError("Invalid RTP datagram budget.") }
+              (256...1450).contains(maximumDatagramBytes) else { throw SwiftRTCError("Invalid RTP datagram budget.") }
+        guard Self.isValidName(name) else { throw SwiftRTCError("The name must be 1 to 32 ASCII letters, digits, - or _.") }
+        guard (1...255).contains(channelLabel.utf8.count) else { throw SwiftRTCError("The data channel label must be 1 to 255 bytes.") }
+        self.name = name
         self.receiveVideoRTX = receiveVideoRTX
         self.allowsDirectPresentation = allowsDirectPresentation
         self.allowsDirectCameraUpgrade = allowsDirectCameraUpgrade
@@ -322,7 +325,7 @@ final class SwiftRTCEngine {
         self.sharingMID = receiveOnlySharingVideo ? String(2 + additionalReceiveVideoSections) : nil
         self.videoEnabled = videoEnabled; self.dataChannelEnabled = dataChannelEnabled; self.omitDTLSALPN = omitDTLSALPN; self.channelLabel = channelLabel; self.maximumDatagramBytes = maximumDatagramBytes
         self.dataChannelOptional = dataChannelOptional
-        identity = try RTCIdentity(); ufrag = try RTCRandom.text(8); password = try RTCRandom.text(24); tlsID = UUID().uuidString.lowercased()
+        identity = try RTCIdentity(name: name); ufrag = try RTCRandom.text(8); password = try RTCRandom.text(24); tlsID = UUID().uuidString.lowercased()
         var random = RTCReader(try RTCRandom.bytes(20))
         tieBreaker = try random.integer(8); ssrc = try random.u32() | 1; outgoingIndex = UInt64(try random.u16())
         videoSSRC = max(2, try random.u32() & ~1)
@@ -347,7 +350,7 @@ final class SwiftRTCEngine {
     }
     func makeOffer() throws -> String {
         guard !answeredRemoteOffer else { throw SwiftRTCError("RTC negotiation is already in progress.") }
-        let offer = try RTCSDP.offer(ufrag: ufrag, password: password, fingerprint: identity.fingerprint, ssrc: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, tlsID: tlsID, dataChannelEnabled: dataChannelEnabled, additionalReceiveVideoSections: additionalReceiveVideoSections, extraSendVideoSSRCs: extraVideoSSRCs, receiveVideoRTX: receiveVideoRTX, receiveOnlySharingVideo: receiveOnlySharingVideo, dataWireSSRC: dataWireSSRC, sharingSenderSSRC: sharingSender?.ssrc, h264Profile: h264Profile, offerReducedSizeRTCP: offerReducedSizeRTCP)
+        let offer = try RTCSDP.offer(ufrag: ufrag, password: password, fingerprint: identity.fingerprint, ssrc: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, tlsID: tlsID, dataChannelEnabled: dataChannelEnabled, additionalReceiveVideoSections: additionalReceiveVideoSections, extraSendVideoSSRCs: extraVideoSSRCs, receiveVideoRTX: receiveVideoRTX, receiveOnlySharingVideo: receiveOnlySharingVideo, dataWireSSRC: dataWireSSRC, sharingSenderSSRC: sharingSender?.ssrc, h264Profile: h264Profile, offerReducedSizeRTCP: offerReducedSizeRTCP, name: name)
         localDescription = offer
         localOfferMade = true
         return offer
@@ -361,7 +364,7 @@ final class SwiftRTCEngine {
         let answer = try RTCSDP.answer(to: offer, ufrag: ufrag, password: password, fingerprint: identity.fingerprint,
                                        audioSSRC: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, h264Profile: h264Profile,
                                        allowsDirectPresentation: allowsDirectPresentation,
-                                       meeting: options, wireMIDs: wireMIDs)
+                                       meeting: options, wireMIDs: wireMIDs, name: name)
         let peer = answer.remote
         dtls = try RTCDTLS(identity: identity, peerFingerprint: peer.fingerprint, omitALPN: omitDTLSALPN,
                            role: peer.setup == "active" ? .server : .client)
@@ -443,7 +446,7 @@ final class SwiftRTCEngine {
                 "a=fmtp:\(payload) profile-level-id=\(profile);packetization-mode=1;level-asymmetry-allowed=1",
                 "a=rtcp-fb:\(payload) nack", "a=rtcp-fb:\(payload) nack pli",
                 "a=extmap:\(midExtension) urn:ietf:params:rtp-hdrext:sdes:mid",
-                "a=ssrc:\(sender.ssrc) cname:teamz", "a=ssrc:\(sender.ssrc) msid:- \(track)", "a=msid:- \(track)"
+                "a=ssrc:\(sender.ssrc) cname:\(name.lowercased())", "a=ssrc:\(sender.ssrc) msid:- \(track)", "a=msid:- \(track)"
             ]
         }
         directionNegotiation = state
@@ -515,7 +518,7 @@ final class SwiftRTCEngine {
         }
         let acceptsCamera = videoEnabled || cameraMID != nil || kind == .camera
         let answer = try RTCSDP.answer(to: offer, ufrag: ufrag, password: password, fingerprint: identity.fingerprint,
-                                       audioSSRC: ssrc, videoSSRC: acceptsCamera ? videoSSRC : nil, h264Profile: h264Profile)
+                                       audioSSRC: ssrc, videoSSRC: acceptsCamera ? videoSSRC : nil, h264Profile: h264Profile, name: name)
         let peer = answer.remote
         let selectedMID = kind == .camera ? answer.cameraMID : answer.sharingMID
         guard selectedMID == mid, peer.ufrag == remote.ufrag, peer.password == remote.password,
@@ -1293,9 +1296,20 @@ final class SwiftRTCEngine {
         }
     }
     private func sourceDescription(source: UInt32? = nil) -> Data {
-        var sdes = Data([0x81,202]); sdes.rtc16(3); sdes.rtc32(source ?? ssrc)
-        sdes.append(contentsOf: [1,5]); sdes.append(Data("teamz".utf8)); sdes.append(0)
+        Self.sourceDescription(source: source ?? ssrc, cname: name.lowercased())
+    }
+    /// One RTCP SDES chunk with the CNAME, zero-padded to a 32-bit boundary (RFC 3550 6.5).
+    static func sourceDescription(source: UInt32, cname: String) -> Data {
+        let text = Data(cname.utf8)
+        var chunk = Data(); chunk.rtc32(source)
+        chunk.append(contentsOf: [1, UInt8(text.count)]); chunk.append(text)
+        chunk.append(Data(repeating: 0, count: 4 - chunk.count % 4))
+        var sdes = Data([0x81, 202]); sdes.rtc16(UInt16(chunk.count / 4)); sdes.append(chunk)
         return sdes
+    }
+    /// The name goes into the SDP, the RTCP CNAME and the certificate.
+    static func isValidName(_ name: String) -> Bool {
+        (1...32).contains(name.utf8.count) && name.utf8.allSatisfy { $0 < 128 && (Character(UnicodeScalar($0)).isLetter || Character(UnicodeScalar($0)).isNumber || $0 == 45 || $0 == 95) }
     }
     private func sendReport(now: UInt64) throws {
         guard let outgoingSRTP, let selectedRoute else { return }

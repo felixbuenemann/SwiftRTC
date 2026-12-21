@@ -1,4 +1,3 @@
-// Ported from the user-owned WatchGPT SwiftRTC stack (fff609d).
 import Foundation
 
 /// Formats timed events for the bounded diagnostics log: wall-clock times as "mm:ss.s",

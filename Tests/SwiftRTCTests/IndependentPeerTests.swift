@@ -7,15 +7,15 @@ import Testing
 import Synchronization
 @testable import SwiftRTC
 
-/// Requires the loopback-only Tests/Fixtures/RTCInteropPeer. No credentials or live service.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["TEAMZ_RTC_INTEROP"] == "1"))
+/// Requires the loopback-only Tools/InteropPeer. No credentials or live service.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_INTEROP"] == "1"))
 func fullICE_DTLS_AES256_Opus_H264_NACK_PLI_AndFragmentedSCTPInteroperateWithStr0m() async throws {
-    let dialBeforeAudio = ProcessInfo.processInfo.environment["TEAMZ_PEER_TELEPHONE_EVENT_RATE"] == "8000"
+    let dialBeforeAudio = ProcessInfo.processInfo.environment["SWIFTRTC_PEER_TELEPHONE_EVENT_RATE"] == "8000"
     let synthetic = try H264AccessUnit(nalUnits: [Data([0x65]) + Data(repeating: 0x42, count: 5000)], timestamp: 0)
     let source = synthetic
     let expectedNALs = source.nalUnits.filter { ![9,12].contains($0[0] & 31) }
     let session = try NativeRTCSession(configuration: .init(dataChannelEnabled: true))
-    var request = URLRequest(url: URL(string: "http://127.0.0.1:18775/session")!)
+    var request = URLRequest(url: interopPeerURL)
     request.httpMethod = "POST"; request.httpBody = Data(try session.makeOffer().utf8); request.timeoutInterval = 3
     request.setValue("application/sdp", forHTTPHeaderField: "Content-Type")
     let (answer, response) = try await URLSession.shared.data(for: request)
