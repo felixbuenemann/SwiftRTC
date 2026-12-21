@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: swift test
+      - name: Build the interop peer
+        run: cargo build --release --locked --manifest-path Tools/InteropPeer/Cargo.toml
+      - name: Interoperability tests
+        run: Tools/run-interop-tests.sh
+
+  platforms:
+    runs-on: macos-26
+    strategy:
+      matrix:
+        platform: [iOS, watchOS, tvOS, visionOS]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for ${{ matrix.platform }}
+        run: xcodebuild -scheme SwiftRTC -destination 'generic/platform=${{ matrix.platform }}' build CODE_SIGNING_ALLOWED=NO
