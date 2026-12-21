@@ -37,6 +37,10 @@ public final class RTCSession {
         /// Offer RFC 2198 redundant Opus (RED) and RFC 4733 telephone events.
         public var offerOpusRED = true
         public var offerTelephoneEvents = true
+        /// Repair lost audio by NACK and retransmission. Off, audio NACK is neither offered nor
+        /// answered, and no audio repair is requested or sent. A retransmission takes a round trip,
+        /// so it often arrives too late for a short jitter buffer.
+        public var audioNACK = true
         /// Emit `.peerFeedback` lines summarising the peer's receiver reports, NACKs and PLIs.
         public var summarizesPeerFeedback = false
         /// Test only: drop 10 of every 100 received audio packets, as a lossy network would.
@@ -185,7 +189,7 @@ public final class RTCSession {
     private let engine: RTCEngine
     public init(configuration: Configuration = .init()) throws {
         engine = try RTCEngine(videoEnabled: configuration.videoEnabled, name: configuration.name, dataChannelEnabled: configuration.dataChannelEnabled, channelLabel: configuration.channelLabel,
-            maximumDatagramBytes: configuration.maximumDatagramBytes, omitDTLSALPN: configuration.omitDTLSALPN, additionalReceiveVideoSections: configuration.additionalReceiveVideoSections, additionalSendReceiveVideoSections: configuration.additionalSendReceiveVideoSections, receiveVideoRTX: configuration.receiveVideoRTX, receiveOnlySharingVideo: configuration.receiveOnlySharingVideo, advertiseDataWireSSRC: configuration.advertiseDataWireSSRC, reserveSharingSender: configuration.reserveSharingSender, h264Profile: configuration.h264Profile, h264Level: configuration.h264Level, receiveCamera: configuration.receiveCamera, offerOpusRED: configuration.offerOpusRED, offerTelephoneEvents: configuration.offerTelephoneEvents, summarizesPeerFeedback: configuration.summarizesPeerFeedback, offerReducedSizeRTCP: configuration.offerReducedSizeRTCP, dataChannelOptional: configuration.dataChannelOptional, allowsDirectPresentation: configuration.allowsDirectPresentation, allowsDirectCameraUpgrade: configuration.allowsDirectCameraUpgrade)
+            maximumDatagramBytes: configuration.maximumDatagramBytes, omitDTLSALPN: configuration.omitDTLSALPN, additionalReceiveVideoSections: configuration.additionalReceiveVideoSections, additionalSendReceiveVideoSections: configuration.additionalSendReceiveVideoSections, receiveVideoRTX: configuration.receiveVideoRTX, receiveOnlySharingVideo: configuration.receiveOnlySharingVideo, advertiseDataWireSSRC: configuration.advertiseDataWireSSRC, reserveSharingSender: configuration.reserveSharingSender, h264Profile: configuration.h264Profile, h264Level: configuration.h264Level, receiveCamera: configuration.receiveCamera, offerOpusRED: configuration.offerOpusRED, offerTelephoneEvents: configuration.offerTelephoneEvents, audioNACK: configuration.audioNACK, summarizesPeerFeedback: configuration.summarizesPeerFeedback, offerReducedSizeRTCP: configuration.offerReducedSizeRTCP, dataChannelOptional: configuration.dataChannelOptional, allowsDirectPresentation: configuration.allowsDirectPresentation, allowsDirectCameraUpgrade: configuration.allowsDirectCameraUpgrade)
         engine.audioPassThrough = configuration.audioPassThrough
         engine.simulatedAudioLoss = configuration.simulatesAudioLoss
     }

@@ -90,3 +90,15 @@ private func answer(_ offer: String, video: String) -> String {
 @Test func peerFeedbackIsOptIn() throws {
     #expect(RTCSession.Configuration().summarizesPeerFeedback == false)
 }
+
+@Test(arguments: [true, false])
+func audioNACKCanBeTurnedOff(enabled: Bool) throws {
+    let engine = try RTCEngine(videoEnabled: false, audioNACK: enabled)
+    let offer = try engine.makeOffer()
+    #expect(offer.contains("a=rtcp-fb:111 nack") == enabled)
+    // A peer that answers with NACK anyway does not turn repairs on.
+    let withNACK = offer.contains("a=rtcp-fb:111 nack") ? offer
+        : offer.replacingOccurrences(of: "a=fmtp:111 minptime=10;useinbandfec=1\r\n", with: "a=fmtp:111 minptime=10;useinbandfec=1\r\na=rtcp-fb:111 nack\r\n")
+    _ = try engine.applyAnswer(answer(withNACK, video: "640033"))
+    #expect(engine.audioRepairsEnabled == enabled)
+}

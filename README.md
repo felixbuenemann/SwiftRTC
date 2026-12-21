@@ -106,6 +106,7 @@ most useful options:
 | `h264Profile`, `h264Level` | `.baseline`, nil | The H.264 profile offered. With a level (such as `0x33` for 5.1) the offer names that level and accepts answers up to it. |
 | `receiveCamera` | `true` | `false` offers the camera send-only. |
 | `offerOpusRED`, `offerTelephoneEvents` | `true` | Leave these formats out for peers that want a small offer. |
+| `audioNACK` | `true` | Repair lost audio by retransmission. Turn it off when the jitter buffer is shorter than a round trip, so resends arrive too late. |
 | `audioPassThrough` | `false` | Hand every Opus packet on as it arrives (`.opusPacket`), for an app's own jitter buffer. |
 | `summarizesPeerFeedback` | `false` | Emit `.peerFeedback` lines on the peer's receiver reports, NACKs and PLIs. |
 | `additionalReceiveVideoSections`, `receiveOnlySharingVideo`, `receiveVideoRTX` | none | Meeting layouts: extra camera sections, a presentation section, RTX. |

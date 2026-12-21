@@ -388,7 +388,7 @@ struct RTCSDP: Sendable {
         return profile
     }
 
-    static func offer(ufrag: String, password: String, fingerprint: Data, ssrc: UInt32, videoSSRC: UInt32? = nil, tlsID: String = UUID().uuidString.lowercased(), dataChannelEnabled: Bool = true, additionalReceiveVideoSections: Int = 0, extraSendVideoSSRCs: [UInt32] = [], receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, dataWireSSRC: UInt32? = nil, sharingSenderSSRC: UInt32? = nil, h264Profile: H264Profile = .baseline, h264Level: UInt8? = nil, offerReducedSizeRTCP: Bool = false, name: String = "SwiftRTC", receiveCamera: Bool = true, offerOpusRED: Bool = true, offerTelephoneEvents: Bool = true) throws -> String {
+    static func offer(ufrag: String, password: String, fingerprint: Data, ssrc: UInt32, videoSSRC: UInt32? = nil, tlsID: String = UUID().uuidString.lowercased(), dataChannelEnabled: Bool = true, additionalReceiveVideoSections: Int = 0, extraSendVideoSSRCs: [UInt32] = [], receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, dataWireSSRC: UInt32? = nil, sharingSenderSSRC: UInt32? = nil, h264Profile: H264Profile = .baseline, h264Level: UInt8? = nil, offerReducedSizeRTCP: Bool = false, name: String = "SwiftRTC", receiveCamera: Bool = true, offerOpusRED: Bool = true, offerAudioNACK: Bool = true, offerTelephoneEvents: Bool = true) throws -> String {
         let cname = name.lowercased()
         guard (0...19).contains(additionalReceiveVideoSections),
               (!receiveOnlySharingVideo || (videoSSRC != nil && additionalReceiveVideoSections < 19)),
@@ -416,7 +416,7 @@ struct RTCSDP: Sendable {
         let audioFormats = (["111"] + (offerOpusRED ? ["97"] : []) + telephoneEvents.map { String($0.payloadType) }).joined(separator: " ")
         var lines = ["v=0", "o=- 1 1 IN IP4 0.0.0.0", "s=\(name)", "t=0 0", "a=group:BUNDLE \(bundleMIDs.joined(separator: " "))", "a=msid-semantic: WMS \(reservedChannels ? "*" : cname)", "a=ice-options:trickle",
             "m=audio 9 UDP/TLS/RTP/SAVPF \(audioFormats)", "c=IN IP4 0.0.0.0", "a=mid:0", "a=sendrecv", "a=rtcp-mux"] + transport + [
-            "a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1"] + (offerOpusRED ? ["a=rtpmap:97 red/48000/2", "a=fmtp:97 111/111"] : []) + ["a=rtcp-fb:111 nack", "a=ssrc:\(ssrc) cname:\(cname)", "a=ssrc:\(ssrc) msid:\(audioStream) microphone", "a=msid:\(audioStream) microphone"]
+            "a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1"] + (offerOpusRED ? ["a=rtpmap:97 red/48000/2", "a=fmtp:97 111/111"] : []) + (offerAudioNACK ? ["a=rtcp-fb:111 nack"] : []) + ["a=ssrc:\(ssrc) cname:\(cname)", "a=ssrc:\(ssrc) msid:\(audioStream) microphone", "a=msid:\(audioStream) microphone"]
         lines += telephoneEvents.flatMap(\.attributes)
         if let videoSSRC {
             lines += ["m=video 9 UDP/TLS/RTP/SAVPF \(videoFormats)", "c=IN IP4 0.0.0.0", "a=mid:1", receiveCamera ? "a=sendrecv" : "a=sendonly", "a=rtcp-mux"] + transport + [

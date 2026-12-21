@@ -20,7 +20,7 @@ extension RTCSDP {
 
     /// Direct calls can receive one camera and a separate presentation. A
     /// meeting can additionally negotiate gallery cameras and a share sender.
-    static func answer(to offer: String, ufrag: String, password: String, fingerprint: Data,
+    static func answer(to offer: String, ufrag: String, password: String, fingerprint: Data, audioNACK: Bool = true,
                        audioSSRC: UInt32, videoSSRC: UInt32?, h264Profile: H264Profile, h264Level: UInt8? = nil,
                        allowsDirectPresentation: Bool = true,
                        meeting: MeetingAnswerOptions? = nil, wireMIDs: [String: String] = [:], name: String = "SwiftRTC") throws -> OfferAnswer {
@@ -99,7 +99,7 @@ extension RTCSDP {
                 ]
                 if let red { answer += ["a=rtpmap:\(red) red/48000/2", "a=fmtp:\(red) \(opus)/\(opus)"] }
                 answer += telephoneEvents.flatMap(\.attributes)
-                if remote.audioNack { answer.append("a=rtcp-fb:\(opus) nack") }
+                if audioNACK, remote.audioNack { answer.append("a=rtcp-fb:\(opus) nack") }
                 answer += senderLines(ssrc: audioSSRC, track: "microphone", cname: cname)
             case let mid where mid == data?.mid:
                 answer += [section.mediaLine(port: "9", formats: [section.fields[3]]), "c=IN IP4 0.0.0.0", "a=mid:\(section.mid)"] + transport
