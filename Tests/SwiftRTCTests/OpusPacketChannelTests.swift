@@ -18,6 +18,6 @@ import Testing
 }
 
 @Test func newRTCSnapshotStartsWithNoObservedIncomingOpusFormat() throws {
-    let snapshot = try NativeRTCSession(configuration: .init(videoEnabled: false, dataChannelEnabled: false)).diagnostics
+    let snapshot = try RTCSession(configuration: .init(videoEnabled: false, dataChannelEnabled: false)).diagnostics
     #expect(snapshot.incomingOpusMonoPackets == 0 && snapshot.incomingOpusStereoPackets == 0 && snapshot.incomingOpusInvalidPackets == 0)
 }

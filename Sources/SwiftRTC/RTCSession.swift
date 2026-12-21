@@ -3,7 +3,7 @@ import Foundation
 /// Socket-free transport. Serialize all calls on one executor, drain events after each call,
 /// and schedule tick at nextDeadline using a monotonic millisecond clock.
 /// Network.framework, device capture, rendering, and application signaling belong to its owner.
-public final class NativeRTCSession {
+public final class RTCSession {
     public struct Configuration: Sendable {
         public var videoEnabled: Bool
         public var allowsDirectPresentation: Bool
@@ -167,9 +167,9 @@ public final class NativeRTCSession {
         /// Feed this into HardwareVideoEncoder.encode(..., forceKeyFrame: true).
         case keyFrameRequested, screenShareKeyFrameRequested
     }
-    private let engine: SwiftRTCEngine
+    private let engine: RTCEngine
     public init(configuration: Configuration = .init()) throws {
-        engine = try SwiftRTCEngine(videoEnabled: configuration.videoEnabled, name: configuration.name, dataChannelEnabled: configuration.dataChannelEnabled, channelLabel: configuration.channelLabel,
+        engine = try RTCEngine(videoEnabled: configuration.videoEnabled, name: configuration.name, dataChannelEnabled: configuration.dataChannelEnabled, channelLabel: configuration.channelLabel,
             maximumDatagramBytes: configuration.maximumDatagramBytes, omitDTLSALPN: configuration.omitDTLSALPN, additionalReceiveVideoSections: configuration.additionalReceiveVideoSections, additionalSendReceiveVideoSections: configuration.additionalSendReceiveVideoSections, receiveVideoRTX: configuration.receiveVideoRTX, receiveOnlySharingVideo: configuration.receiveOnlySharingVideo, advertiseDataWireSSRC: configuration.advertiseDataWireSSRC, reserveSharingSender: configuration.reserveSharingSender, h264Profile: configuration.h264Profile, offerReducedSizeRTCP: configuration.offerReducedSizeRTCP, dataChannelOptional: configuration.dataChannelOptional, allowsDirectPresentation: configuration.allowsDirectPresentation, allowsDirectCameraUpgrade: configuration.allowsDirectCameraUpgrade)
         engine.audioPassThrough = configuration.audioPassThrough
     }
@@ -177,12 +177,12 @@ public final class NativeRTCSession {
     public var remoteAudioPreferences: AudioPreferences? { engine.remoteAudioPreferences }
     /// Nil until a valid answer has been applied.
     public var screenShareSendProfile: String? { engine.screenShareSendProfile }
-    package var screenShareReceiveMID: String? { engine.screenShareReceiveMID }
+    public var screenShareReceiveMID: String? { engine.screenShareReceiveMID }
     var presentationMIDForVideoRouting: String? { engine.sharingMID }
-    package var canReceiveCamera: Bool { engine.canReceiveCamera }
-    package var canOfferDirectPresentation: Bool { engine.canOfferDirectPresentation }
-    package var canOfferDirectCamera: Bool { engine.canOfferDirectCamera }
-    package var canSendTelephoneEvent: Bool { engine.canSendTelephoneEvent }
+    public var canReceiveCamera: Bool { engine.canReceiveCamera }
+    public var canOfferDirectPresentation: Bool { engine.canOfferDirectPresentation }
+    public var canOfferDirectCamera: Bool { engine.canOfferDirectCamera }
+    public var canSendTelephoneEvent: Bool { engine.canSendTelephoneEvent }
     public var negotiatedVideo: VideoNegotiation? { engine.negotiatedVideo }
     public var negotiatedSRTPKeyBits: Int? { engine.negotiatedSRTPKeyBits }
     public var nextDeadline: UInt64? { engine.nextDeadline }
@@ -190,31 +190,31 @@ public final class NativeRTCSession {
     public var diagnosticState: String { engine.diagnosticState }
     /// Receive-audio diagnostics: arrival gaps of 80 ms or more, longest hold, highest jitter,
     /// losses concealed in their slot and those skipped.
-    package var audioReceiveTimeline: [String] { engine.audioTimeline }
+    public var audioReceiveTimeline: [String] { engine.audioTimeline }
     public func health(now: UInt64) -> String { engine.health(now: now) }
-    package func mediaHealth(now: UInt64) -> RTCMediaHealth { engine.mediaHealth(now: now) }
+    public func mediaHealth(now: UInt64) -> RTCMediaHealth { engine.mediaHealth(now: now) }
     /// Initial offer only. This version does not implement renegotiation or ICE restart.
     public func makeOffer() throws -> String { try engine.makeOffer() }
     func retainGatheredLocalDescription(_ sdp: String) { engine.retainGatheredLocalDescription(sdp) }
-    package func makeDirectionOffer(holding: Bool) throws -> (id: UUID, sdp: String) {
+    public func makeDirectionOffer(holding: Bool) throws -> (id: UUID, sdp: String) {
         try engine.makeDirectionOffer(holding: holding)
     }
-    package func makeDirectPresentationOffer(sending: Bool) throws -> (id: UUID, sdp: String) {
+    public func makeDirectPresentationOffer(sending: Bool) throws -> (id: UUID, sdp: String) {
         try engine.makeDirectPresentationOffer(sending: sending)
     }
-    package func makeDirectCameraOffer(sending: Bool = true) throws -> (id: UUID, sdp: String) {
+    public func makeDirectCameraOffer(sending: Bool = true) throws -> (id: UUID, sdp: String) {
         try engine.makeDirectCameraOffer(sending: sending)
     }
-    package func cancelDirectionUpdate(id: UUID) { engine.cancelDirectionUpdate(id: id) }
+    public func cancelDirectionUpdate(id: UUID) { engine.cancelDirectionUpdate(id: id) }
     @discardableResult
-    package func applyDirectionAnswer(_ sdp: String, id: UUID) throws -> RTCMediaDirectionUpdate {
+    public func applyDirectionAnswer(_ sdp: String, id: UUID) throws -> RTCMediaDirectionUpdate {
         try engine.applyDirectionAnswer(sdp, id: id)
     }
-    package func prepareDirectionAnswer(_ sdp: String, holding: Bool, cameraSending: Bool? = nil) throws -> RTCPeerMediaAnswer {
+    public func prepareDirectionAnswer(_ sdp: String, holding: Bool, cameraSending: Bool? = nil) throws -> RTCPeerMediaAnswer {
         try engine.prepareDirectionAnswer(sdp, holding: holding, cameraSending: cameraSending)
     }
     @discardableResult
-    package func commitDirectionAnswer(id: UUID) throws -> RTCMediaDirectionUpdate {
+    public func commitDirectionAnswer(id: UUID) throws -> RTCMediaDirectionUpdate {
         try engine.commitDirectionAnswer(id: id)
     }
     public func applyAnswer(_ sdp: String) throws -> [Candidate] {
@@ -227,7 +227,7 @@ public final class NativeRTCSession {
     }
 
     /// Accept a native mixer offer with the configured gallery and share capacity.
-    package func answerMeetingOffer(_ sdp: String, wireMIDs: [String: String] = [:]) throws -> (sdp: String, candidates: [Candidate]) {
+    public func answerMeetingOffer(_ sdp: String, wireMIDs: [String: String] = [:]) throws -> (sdp: String, candidates: [Candidate]) {
         try answerOffer(sdp, meeting: true, wireMIDs: wireMIDs)
     }
 
@@ -249,10 +249,10 @@ public final class NativeRTCSession {
     public func sendOpus(_ payload: Data, timestamp: UInt64, now: UInt64, sourceID: UUID? = nil) throws {
         try engine.sendOpus(payload, timestamp: timestamp, now: now, sourceID: sourceID)
     }
-    package func sendOpusIfNegotiated(_ payload: Data, timestamp: UInt64, now: UInt64, sourceID: UUID?) throws -> Bool {
+    public func sendOpusIfNegotiated(_ payload: Data, timestamp: UInt64, now: UInt64, sourceID: UUID?) throws -> Bool {
         try engine.sendOpus(payload, timestamp: timestamp, now: now, sourceID: sourceID)
     }
-    package func sendTelephoneDigits(_ digits: [Character], now: UInt64, isCurrent: @escaping @Sendable () -> Bool) throws {
+    public func sendTelephoneDigits(_ digits: [Character], now: UInt64, isCurrent: @escaping @Sendable () -> Bool) throws {
         try engine.sendTelephoneDigits(digits, now: now, isCurrent: isCurrent)
     }
     /// Request recovery after a decoder rejects a frame or lacks SPS/PPS. PLI is rate limited.

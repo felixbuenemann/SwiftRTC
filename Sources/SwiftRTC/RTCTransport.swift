@@ -6,7 +6,7 @@ import Darwin
 /// Owns UDP routes and the monotonic timer for one initial RTC session.
 /// Engine, socket and Network.framework state are confined to a private serial queue.
 @available(macOS 15, iOS 18, *)
-public final class AppleRTCTransport: @unchecked Sendable {
+public final class RTCTransport: @unchecked Sendable {
     public struct VideoUnit: Sendable {
         public let unit: H264AccessUnit
         public let ssrc: UInt32
@@ -18,7 +18,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
     public enum Event: Sendable {
         /// At least one candidate route is ready; ICE may still be connecting.
         case ready
-        case rtc(NativeRTCSession.Event)
+        case rtc(RTCSession.Event)
         case failed(String)
         case closed
     }
@@ -26,13 +26,13 @@ public final class AppleRTCTransport: @unchecked Sendable {
         public let selectedRoute: Int?
         public let negotiatedSRTPKeyBits: Int?
         public let health: String
-        public let remoteAudioPreferences: NativeRTCSession.AudioPreferences?
-        public let negotiatedVideo: NativeRTCSession.VideoNegotiation?
-        package let screenShareReceiveMID: String?
-        package let canReceiveCamera: Bool
-        public let engine: NativeRTCSession.Diagnostics
-        /// Receive-audio diagnostic lines; see `NativeRTCSession.audioReceiveTimeline`.
-        package let audioReceiveTimeline: [String]
+        public let remoteAudioPreferences: RTCSession.AudioPreferences?
+        public let negotiatedVideo: RTCSession.VideoNegotiation?
+        public let screenShareReceiveMID: String?
+        public let canReceiveCamera: Bool
+        public let engine: RTCSession.Diagnostics
+        /// Receive-audio diagnostic lines; see `RTCSession.audioReceiveTimeline`.
+        public let audioReceiveTimeline: [String]
         public let resolvingCandidates: Int
         public let readyRoutes: Int
         public let datagramsSubmitted: UInt64
@@ -80,7 +80,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
     private let coalesceVideo: Bool
     private let continuation: AsyncStream<Event>.Continuation
     private let queue = DispatchQueue(label: "swiftrtc.transport", qos: .userInitiated)
-    private let session: NativeRTCSession
+    private let session: RTCSession
     private var routes: [Int: NWConnection] = [:]
     private var routeAddresses: [Int: Address] = [:]
     private var hostSocket: Int32 = -1
@@ -92,7 +92,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
     private var migration = RTCSocketMigration()
     private var quietCheckAt: UInt64?
     private var pathEvents: [String] = []
-    private let epoch = AppleRTCTransport.now()
+    private let epoch = RTCTransport.now()
 #if DEBUG
     private var silencedHostGeneration: UInt64?
 #endif
@@ -120,10 +120,10 @@ public final class AppleRTCTransport: @unchecked Sendable {
     private var terminalFailure: String?
     private let maximumSendsInFlight = 2048
 
-    public init(configuration: NativeRTCSession.Configuration = .init(), coalesceVideo: Bool = false) throws {
+    public init(configuration: RTCSession.Configuration = .init(), coalesceVideo: Bool = false) throws {
         self.coalesceVideo = coalesceVideo
         let buffer = EncodedVideoFrameBuffer(); videoBuffer = buffer; videoWakeups = buffer.wakeups
-        session = try NativeRTCSession(configuration: configuration)
+        session = try RTCSession(configuration: configuration)
         let stream = AsyncStream<Event>.makeStream(bufferingPolicy: .bufferingNewest(256))
         events = stream.stream
         continuation = stream.continuation
@@ -171,7 +171,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
         try await answerOfferWithHostCandidates(offer, meeting: false)
     }
 
-    package func answerMeetingOfferWithHostCandidates(_ offer: String, wireMIDs: [String: String] = [:]) async throws -> String {
+    public func answerMeetingOfferWithHostCandidates(_ offer: String, wireMIDs: [String: String] = [:]) async throws -> String {
         try await answerOfferWithHostCandidates(offer, meeting: true, wireMIDs: wireMIDs)
     }
 
@@ -216,41 +216,41 @@ public final class AppleRTCTransport: @unchecked Sendable {
         }
     }
 
-    private func startResolving(_ candidates: [NativeRTCSession.Candidate]) {
+    private func startResolving(_ candidates: [RTCSession.Candidate]) {
         let bounded = candidates.prefix(32)
         pending = bounded.count
         for candidate in bounded { resolve(candidate) }
     }
 
-    package func makeDirectionOffer(holding: Bool) async throws -> (id: UUID, sdp: String) {
+    public func makeDirectionOffer(holding: Bool) async throws -> (id: UUID, sdp: String) {
         try await perform { try $0.makeDirectionOffer(holding: holding) }
     }
-    package func canOfferDirectPresentation() async throws -> Bool {
+    public func canOfferDirectPresentation() async throws -> Bool {
         try await perform { $0.canOfferDirectPresentation }
     }
-    package func canOfferDirectCamera() async throws -> Bool {
+    public func canOfferDirectCamera() async throws -> Bool {
         try await perform { $0.canOfferDirectCamera }
     }
-    package func makeDirectPresentationOffer(sending: Bool) async throws -> (id: UUID, sdp: String) {
+    public func makeDirectPresentationOffer(sending: Bool) async throws -> (id: UUID, sdp: String) {
         try await perform { try $0.makeDirectPresentationOffer(sending: sending) }
     }
-    package func makeDirectCameraOffer(sending: Bool = true) async throws -> (id: UUID, sdp: String) {
+    public func makeDirectCameraOffer(sending: Bool = true) async throws -> (id: UUID, sdp: String) {
         try await perform { try $0.makeDirectCameraOffer(sending: sending) }
     }
-    package func cancelDirectionUpdate(id: UUID) async throws {
+    public func cancelDirectionUpdate(id: UUID) async throws {
         try await perform { $0.cancelDirectionUpdate(id: id) }
     }
-    package func applyDirectionAnswer(_ sdp: String, id: UUID) async throws -> RTCMediaDirectionUpdate {
+    public func applyDirectionAnswer(_ sdp: String, id: UUID) async throws -> RTCMediaDirectionUpdate {
         try await perform { session in
             let update = try session.applyDirectionAnswer(sdp, id: id)
             for reset in update.videoResets { self.videoBuffer.retire(mid: reset.mid) }
             return update
         }
     }
-    package func prepareDirectionAnswer(_ sdp: String, holding: Bool, cameraSending: Bool? = nil) async throws -> RTCPeerMediaAnswer {
+    public func prepareDirectionAnswer(_ sdp: String, holding: Bool, cameraSending: Bool? = nil) async throws -> RTCPeerMediaAnswer {
         try await perform { try $0.prepareDirectionAnswer(sdp, holding: holding, cameraSending: cameraSending) }
     }
-    package func commitDirectionAnswer(id: UUID) async throws -> RTCMediaDirectionUpdate {
+    public func commitDirectionAnswer(id: UUID) async throws -> RTCMediaDirectionUpdate {
         try await perform { session in
             let update = try session.commitDirectionAnswer(id: id)
             for reset in update.videoResets { self.videoBuffer.retire(mid: reset.mid) }
@@ -270,10 +270,10 @@ public final class AppleRTCTransport: @unchecked Sendable {
     public func sendH264(_ unit: H264AccessUnit) async throws {
         try await perform { try $0.sendH264(unit, now: Self.now()) }
     }
-    package func canSendTelephoneEvent() async -> Bool {
+    public func canSendTelephoneEvent() async -> Bool {
         (try? await perform { $0.canSendTelephoneEvent }) == true
     }
-    package func sendTelephoneDigits(_ digits: [Character], isCurrent: @escaping @Sendable () -> Bool) async throws {
+    public func sendTelephoneDigits(_ digits: [Character], isCurrent: @escaping @Sendable () -> Bool) async throws {
         try await perform { try $0.sendTelephoneDigits(digits, now: Self.now(), isCurrent: isCurrent) }
     }
     public func screenShareSendProfile() async throws -> String? {
@@ -289,7 +289,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
     public func takeVideoBatch(maximumUnits: Int = .max) -> [VideoUnit] {
         videoBuffer.takeBatch(maximumUnits: maximumUnits)
     }
-    package func isCurrentVideoSource(_ unit: VideoUnit) -> Bool { videoBuffer.isCurrent(unit) }
+    public func isCurrentVideoSource(_ unit: VideoUnit) -> Bool { videoBuffer.isCurrent(unit) }
 
     public func retireIncomingVideo(mid: String) async throws -> UInt64 {
         try await perform { session in
@@ -307,7 +307,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
     public func sendText(_ utf8: Data) async throws {
         try await perform { try $0.sendText(utf8, now: Self.now()) }
     }
-    package func mediaHealth() async -> RTCMediaHealth? {
+    public func mediaHealth() async -> RTCMediaHealth? {
         await withCheckedContinuation { result in
             queue.async {
                 result.resume(returning: self.stopped ? nil : self.session.mediaHealth(now: Self.now()))
@@ -345,7 +345,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
         }
     }
 
-    private func perform<T: Sendable>(_ operation: @escaping @Sendable (NativeRTCSession) throws -> T) async throws -> T {
+    private func perform<T: Sendable>(_ operation: @escaping @Sendable (RTCSession) throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { result in
             queue.async {
                 do {
@@ -367,7 +367,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
         let bytes: Data
         let port: UInt16
     }
-    private func resolve(_ candidate: NativeRTCSession.Candidate) {
+    private func resolve(_ candidate: RTCSession.Candidate) {
         // DNS may block; it never runs on the engine's serial queue.
         DispatchQueue.global(qos: .utility).async {
             let addresses = Self.addresses(host: candidate.host, port: candidate.port)
@@ -690,7 +690,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
         }
     }
     // Called only on the transport queue in production.
-    func routeRTCEvent(_ event: NativeRTCSession.Event) {
+    func routeRTCEvent(_ event: RTCSession.Event) {
         if coalesceVideo, case .h264(let unit, let ssrc, let mid, let generation, let ordinal) = event {
             videoBuffer.yield(unit, ssrc: ssrc, mid: mid, generation: generation, ordinal: ordinal,
                               presentationMID: session.presentationMIDForVideoRouting)
@@ -740,7 +740,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
         return quietCheckAt
     }
     /// Ends a move once the peer answered a consent check sent after it began.
-    @discardableResult private func confirmPath(now: UInt64 = AppleRTCTransport.now()) -> Bool {
+    @discardableResult private func confirmPath(now: UInt64 = RTCTransport.now()) -> Bool {
         guard migration.active, let took = migration.confirm(consentAt: session.consentAt, now: now) else { return false }
         note(now, "peer confirmed the path after \(took) ms; new sockets=\(migration.sockets)")
         quietCheckAt = nil
@@ -1039,7 +1039,7 @@ public final class AppleRTCTransport: @unchecked Sendable {
         "Video transport is not connected.",
         "Waiting for H.264 SPS/PPS; request a keyframe.",
     ]
-    package static func failureDescription(stage: String, error: Error) -> String {
+    public static func failureDescription(stage: String, error: Error) -> String {
         guard let rtc = error as? SwiftRTCError else { return "\(stage) (other)" }
         if safeRTCErrorLiterals.contains(rtc.message) { return "\(stage): \(rtc.message)" }
         if rtc.message.hasPrefix("Truncated transport packet at ") { return "\(stage) (truncatedPacket)" }

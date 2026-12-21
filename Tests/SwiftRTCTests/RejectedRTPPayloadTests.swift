@@ -5,11 +5,11 @@ import Testing
 /// Exercises the selected-route SRTP/dispatch seam with fixture keys; no sockets,
 /// DTLS service, media components or devices are involved.
 private final class RejectedPayloadFixture {
-    let engine: SwiftRTCEngine
+    let engine: RTCEngine
     let sender: RTCSRTP
     let receiver: RTCSRTP
     init(video: Bool = true) throws {
-        engine = try SwiftRTCEngine(videoEnabled: video, dataChannelEnabled: false, receiveVideoRTX: true)
+        engine = try RTCEngine(videoEnabled: video, dataChannelEnabled: false, receiveVideoRTX: true)
         let offer = try RTCSDP.offer(ufrag: "remote12", password: String(repeating: "p", count: 24),
             fingerprint: Data(repeating: 0xaa, count: 32), ssrc: 12, videoSSRC: video ? 1000 : nil,
             dataChannelEnabled: false, receiveVideoRTX: true)

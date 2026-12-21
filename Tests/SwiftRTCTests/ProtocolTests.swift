@@ -64,7 +64,7 @@ private func hex(_ value: String) -> Data {
 }
 
 @Test func iceValidatesThenNominatesBeforeStartingDTLS() throws {
-    let engine = try SwiftRTCEngine()
+    let engine = try RTCEngine()
     let answer = try RTCSDP.offer(ufrag: "remote12", password: String(repeating: "p", count: 24),
         fingerprint: Data(repeating: 0xaa, count: 32), ssrc: 123)
         .replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive") +

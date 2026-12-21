@@ -5,7 +5,7 @@ import Foundation
 /// unit per ready source, so a hot stream cannot starve a slower stream.
 final class EncodedVideoFrameBuffer: @unchecked Sendable {
     struct Identity: Hashable { let ssrc: UInt32; let mid: String }
-    private struct Pending { let value: AppleRTCTransport.VideoUnit; let bytes: Int }
+    private struct Pending { let value: RTCTransport.VideoUnit; let bytes: Int }
     private final class Source {
         var generation: UInt64
         var ordinal: UInt64
@@ -53,7 +53,7 @@ final class EncodedVideoFrameBuffer: @unchecked Sendable {
                 totalBytes -= source.bytes; source.bytes = 0; source.units.removeAll(keepingCapacity: true)
             }
             if bytes <= Self.maximumBytesPerSource && totalBytes + bytes <= Self.maximumBytes {
-                let frame = AppleRTCTransport.VideoUnit(unit: unit, ssrc: ssrc, mid: mid, generation: generation, ordinal: ordinal, sequence: source.sequence)
+                let frame = RTCTransport.VideoUnit(unit: unit, ssrc: ssrc, mid: mid, generation: generation, ordinal: ordinal, sequence: source.sequence)
                 source.units.append(Pending(value: frame, bytes: bytes)); source.bytes += bytes; totalBytes += bytes
             }
             signalIfNeeded()
@@ -61,12 +61,12 @@ final class EncodedVideoFrameBuffer: @unchecked Sendable {
     }
     /// Called after a wakeup. Takes at most one unit per source and re-arms
     /// one wakeup if more work remains; no access-unit history is republished.
-    func takeBatch(maximumUnits: Int = .max) -> [AppleRTCTransport.VideoUnit] {
+    func takeBatch(maximumUnits: Int = .max) -> [RTCTransport.VideoUnit] {
         guard maximumUnits > 0 else { return [] }
         return lock.withLock {
             wakePending = false
             guard !closed, !order.isEmpty else { return [] }
-            var batch: [AppleRTCTransport.VideoUnit] = []
+            var batch: [RTCTransport.VideoUnit] = []
             batch.reserveCapacity(min(maximumUnits, order.count))
             let start = cursor % order.count
             cursor = (start + 1) % order.count
@@ -87,7 +87,7 @@ final class EncodedVideoFrameBuffer: @unchecked Sendable {
     var occupancy: (sources: Int, units: Int, bytes: Int) {
         lock.withLock { (sources.count, sources.values.reduce(0) { $0 + $1.units.count }, totalBytes) }
     }
-    func isCurrent(_ unit: AppleRTCTransport.VideoUnit) -> Bool {
+    func isCurrent(_ unit: RTCTransport.VideoUnit) -> Bool {
         lock.withLock {
             let id = Identity(ssrc: unit.ssrc, mid: unit.mid)
             guard let source = sources[id] else { return false }

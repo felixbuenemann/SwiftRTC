@@ -81,9 +81,9 @@ import Testing
 }
 
 @Test func consentCheckNominatesOnlyWhenControlling() throws {
-    let configuration = NativeRTCSession.Configuration(videoEnabled: false, dataChannelEnabled: false)
-    let caller = try NativeRTCSession(configuration: configuration)
-    let callee = try NativeRTCSession(configuration: configuration)
+    let configuration = RTCSession.Configuration(videoEnabled: false, dataChannelEnabled: false)
+    let caller = try RTCSession(configuration: configuration)
+    let callee = try RTCSession(configuration: configuration)
     let answer = try callee.answerOffer(withCandidate(try caller.makeOffer(), port: 23456)).sdp
     _ = try caller.applyAnswer(withCandidate(answer, port: 23457))
     try caller.addRoute(id: 1, remoteAddress: Data([127, 0, 0, 1]), port: 23457, now: 0)
@@ -97,7 +97,7 @@ import Testing
     }
     try #require(caller.selectedRoute == 1 && callee.selectedRoute == 2)
     try exchange(now: 1_010)
-    func check(_ session: NativeRTCSession) throws -> Data {
+    func check(_ session: RTCSession) throws -> Data {
         try session.checkConsent(now: 1_020)
         return try #require(session.takeEvents().compactMap { event -> Data? in
             if case .datagram(_, let data) = event, data[0] < 4 { return data }; return nil
@@ -119,8 +119,8 @@ import Testing
 /// and the quiet route moves it again; keys, counters and consent stay.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func runningCallMovesToANewSocketAndKeepsItsKeys() async throws {
-    let caller = try AppleRTCTransport(configuration: .init(videoEnabled: false, dataChannelEnabled: false))
-    let callee = try AppleRTCTransport(configuration: .init(videoEnabled: false, dataChannelEnabled: false))
+    let caller = try RTCTransport(configuration: .init(videoEnabled: false, dataChannelEnabled: false))
+    let callee = try RTCTransport(configuration: .init(videoEnabled: false, dataChannelEnabled: false))
     let heard = Mutex<[Int]>([0, 0]), connected = Mutex<[Bool]>([false, false]), failures = Mutex<[String]>([])
     var listeners: [Task<Void, Never>] = []
     for (index, transport) in [caller, callee].enumerated() {

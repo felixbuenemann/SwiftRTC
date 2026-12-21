@@ -57,7 +57,7 @@ private func answer(video: Bool = true) throws -> String {
 }
 
 @Test func fullICEAuthenticatedRoleConflictSwitchesThenAcceptsRemoteNomination() throws {
-    let engine = try SwiftRTCEngine()
+    let engine = try RTCEngine()
     let local = try engine.makeOffer()
     func localValue(_ prefix: String) -> String { String(local.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix(prefix) })!.dropFirst(prefix.count)) }
     let localUfrag = localValue("a=ice-ufrag:"), localPassword = localValue("a=ice-pwd:")
@@ -76,7 +76,7 @@ private func answer(video: Bool = true) throws -> String {
 }
 
 @Test func unauthenticatedICERequestsNeverSelectRouteOrSwitchRole() throws {
-    let engine = try SwiftRTCEngine()
+    let engine = try RTCEngine()
     let local = try engine.makeOffer()
     let ufrag = String(local.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("a=ice-ufrag:") })!.dropFirst(12))
     _ = try engine.applyAnswer(answer(video: false))
@@ -101,14 +101,14 @@ private func answer(video: Bool = true) throws -> String {
 }
 
 @Test func initialOfferUsesActpassAndStablePerSessionTLSID() throws {
-    let session = try NativeRTCSession()
+    let session = try RTCSession()
     let first = try session.makeOffer(), second = try session.makeOffer()
     #expect(first == second)
     #expect(first.contains("a=setup:actpass"))
     #expect(!first.contains("a=setup:active"))
     let ids = Set(first.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("a=tls-id:") })
     #expect(ids.count == 1)
-    let another = try NativeRTCSession().makeOffer()
+    let another = try RTCSession().makeOffer()
     let otherIDs = Set(another.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("a=tls-id:") })
     #expect(ids != otherIDs)
     #expect(throws: SwiftRTCError.self) {
@@ -163,7 +163,7 @@ private func answer(video: Bool = true) throws -> String {
 }
 
 @Test func dataChannelIsOptionalAndRTPOnlyOffersAreValid() throws {
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let offer = try session.makeOffer()
     #expect(offer.contains("a=group:BUNDLE 0 1\r\n"))
     #expect(!offer.contains("m=application"))
@@ -172,7 +172,7 @@ private func answer(video: Bool = true) throws -> String {
         .replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive") + "a=candidate:1 1 UDP 1234 127.0.0.1 18776 typ host\r\n"
     #expect(try RTCSDP(answer: answer, dataChannelOffered: false).sctpPort == nil)
     #expect(try RTCSDP(answer: answer, dataChannelOffered: true).sctpPort == nil)
-    let offeredButDeclined = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true))
+    let offeredButDeclined = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true))
     do { try offeredButDeclined.sendText(Data("hello".utf8), now: 0); Issue.record("Not-ready channel accepted text") }
     catch let error as SwiftRTCError { #expect(error.errorDescription == "The Swift event channel is not ready.") }
     _ = try offeredButDeclined.applyAnswer(answer)
@@ -191,7 +191,7 @@ private func selfContainedSCTPAnswer() throws -> String {
 }
 
 @Test func initialH264OfferAdvertisesValidated720p30Level() throws {
-    let offer = try NativeRTCSession(configuration: .init(videoEnabled: true)).makeOffer()
+    let offer = try RTCSession(configuration: .init(videoEnabled: true)).makeOffer()
     let fmtp = try #require(offer.split(whereSeparator: \.isNewline).first { $0.hasPrefix("a=fmtp:107 ") })
     #expect(fmtp.contains("profile-level-id=42e01f"))
     #expect(fmtp.contains("packetization-mode=1") && fmtp.contains("level-asymmetry-allowed=1"))
@@ -202,7 +202,7 @@ private func selfContainedSCTPAnswer() throws -> String {
 @Test func videoNegotiationReflectsRejectedAndDirectionalAnswers() throws {
     let original = try answer()
     let rejected = original.replacingOccurrences(of: "m=video 9 ", with: "m=video 0 ")
-    let session = try NativeRTCSession()
+    let session = try RTCSession()
     #expect(session.negotiatedVideo == nil)
     _ = try session.applyAnswer(rejected)
     let negotiation = try #require(session.negotiatedVideo)
@@ -210,18 +210,18 @@ private func selfContainedSCTPAnswer() throws -> String {
     let unit = try H264AccessUnit(nalUnits: [Data([0x65])], timestamp: 0)
     do { try session.sendH264(unit, now: 0); Issue.record("Rejected video accepted frame") }
     catch let error as SwiftRTCError { #expect(error.errorDescription == "Video sending was not negotiated.") }
-    let bundled = try NativeRTCSession()
+    let bundled = try RTCSession()
     let bundleOnly = rejected.replacingOccurrences(of: "a=mid:1\r\na=sendrecv", with: "a=mid:1\r\na=bundle-only\r\na=sendrecv")
     _ = try bundled.applyAnswer(bundleOnly)
     let bundledVideo = try #require(bundled.negotiatedVideo)
     #expect(bundledVideo.canSend && bundledVideo.canReceive)
     let unbundled = bundleOnly.replacingOccurrences(of: "BUNDLE 0 1 2", with: "BUNDLE 0 2")
-    #expect(throws: SwiftRTCError.self) { _ = try NativeRTCSession().applyAnswer(unbundled) }
-    let receiver = try NativeRTCSession()
+    #expect(throws: SwiftRTCError.self) { _ = try RTCSession().applyAnswer(unbundled) }
+    let receiver = try RTCSession()
     _ = try receiver.applyAnswer(original.replacingOccurrences(of: "a=mid:1\r\na=sendrecv", with: "a=mid:1\r\na=sendonly"))
     let receiveOnly = try #require(receiver.negotiatedVideo)
     #expect(!receiveOnly.canSend && receiveOnly.canReceive)
-    let sender = try NativeRTCSession()
+    let sender = try RTCSession()
     _ = try sender.applyAnswer(original.replacingOccurrences(of: "a=mid:1\r\na=sendrecv", with: "a=mid:1\r\na=recvonly"))
     let sendOnly = try #require(sender.negotiatedVideo)
     #expect(sendOnly.canSend && !sendOnly.canReceive)
@@ -246,7 +246,7 @@ private func selfContainedSCTPAnswer() throws -> String {
 }
 
 @Test func fullPacketTraceDoesNotAnnotateAnEarlierDatagram() throws {
-    let engine = try SwiftRTCEngine()
+    let engine = try RTCEngine()
     let offer = try engine.makeOffer()
     func offerValue(_ prefix: String) throws -> String {
         let line = try #require(offer.split(whereSeparator: \.isNewline).first { $0.hasPrefix(prefix) })

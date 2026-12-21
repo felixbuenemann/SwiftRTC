@@ -4,8 +4,8 @@ import Network
 import Testing
 @testable import SwiftRTC
 
-@Test func appleTransportClosesAndRejectsFurtherCommands() async throws {
-    let transport = try AppleRTCTransport()
+@Test func transportClosesAndRejectsFurtherCommands() async throws {
+    let transport = try RTCTransport()
     let offer = try await transport.makeOffer()
     #expect(offer.contains("a=ice-ufrag:"))
     let snapshot = try await transport.snapshot()
@@ -21,12 +21,12 @@ import Testing
     if case .closed? = await events.next() {} else { Issue.record("Expected closed event") }
     if case nil = await events.next() {} else { Issue.record("Stream did not finish") }
     do { _ = try await transport.makeOffer(); Issue.record("Closed transport accepted command") }
-    catch AppleRTCTransport.TransportError.closed {} 
+    catch RTCTransport.TransportError.closed {} 
 }
 
 #if DEBUG
 @Test func terminalFailureIsStableAcrossConcurrentCommandsAndCleanup() async throws {
-    let transport = try AppleRTCTransport()
+    let transport = try RTCTransport()
     await transport.failForTesting(SwiftRTCError("Invalid RTCP packet."))
     await withTaskGroup(of: String.self) { group in
         for _ in 0..<20 {
@@ -45,19 +45,19 @@ import Testing
 
 #endif
 @Test func transportFailureDescriptionsNeverExposeDynamicPeerValues() {
-    #expect(AppleRTCTransport.failureDescription(stage: "RTC receive failed", error: SwiftRTCError("Truncated transport packet at 123: need 50, have 4.")) == "RTC receive failed (truncatedPacket)")
-    #expect(AppleRTCTransport.failureDescription(stage: "RTC receive failed", error: SwiftRTCError("peer-provided sensitive text")) == "RTC receive failed (otherRTC)")
+    #expect(RTCTransport.failureDescription(stage: "RTC receive failed", error: SwiftRTCError("Truncated transport packet at 123: need 50, have 4.")) == "RTC receive failed (truncatedPacket)")
+    #expect(RTCTransport.failureDescription(stage: "RTC receive failed", error: SwiftRTCError("peer-provided sensitive text")) == "RTC receive failed (otherRTC)")
 }
 
-@Test func appleTransportStreamCancellationClosesOwner() async throws {
-    let transport = try AppleRTCTransport()
+@Test func transportStreamCancellationClosesOwner() async throws {
+    let transport = try RTCTransport()
     let task = Task {
         for await _ in transport.events {}
     }
     task.cancel()
     await task.value
     do { _ = try await transport.makeOffer(); Issue.record("Cancelled stream left transport open") }
-    catch AppleRTCTransport.TransportError.closed {}
+    catch RTCTransport.TransportError.closed {}
     await transport.close()
 }
 
@@ -67,7 +67,7 @@ private func waitForSignal(_ semaphore: DispatchSemaphore, seconds: Int) -> Bool
 
 /// Binds an ephemeral loopback listener only. Opt in where local networking is permitted.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_NETWORK_TEST"] == "1"))
-func appleTransportSendsICEOnReadyLoopbackRoute() async throws {
+func transportSendsICEOnReadyLoopbackRoute() async throws {
     let parameters = NWParameters.udp
     parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
     let listener = try NWListener(using: parameters)
@@ -83,7 +83,7 @@ func appleTransportSendsICEOnReadyLoopbackRoute() async throws {
     defer { listener.cancel() }
     try #require(waitForSignal(ready, seconds: 3))
     let port = try #require(listener.port?.rawValue)
-    let transport = try AppleRTCTransport()
+    let transport = try RTCTransport()
     _ = try await transport.makeOffer()
     let answer = try RTCSDP.offer(ufrag: "remote12", password: String(repeating: "p", count: 24), fingerprint: Data(repeating: 0xaa, count: 32), ssrc: 123, videoSSRC: 456)
         .replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive") + "a=candidate:1 1 UDP 1234 127.0.0.1 \(port) typ host\r\n"
@@ -99,8 +99,8 @@ func appleTransportSendsICEOnReadyLoopbackRoute() async throws {
 private struct TransportInteropTimeout: Error {}
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_VIDEO_RR"] == "1"))
-func appleTransportReceivesIndependentVideoReports() async throws {
-    let transport = try AppleRTCTransport(configuration: .init(dataChannelEnabled: false))
+func transportReceivesIndependentVideoReports() async throws {
+    let transport = try RTCTransport(configuration: .init(dataChannelEnabled: false))
     var request = URLRequest(url: interopPeerURL)
     request.httpMethod = "POST"
     request.httpBody = Data(try await transport.makeOffer().utf8)
@@ -153,9 +153,9 @@ func appleTransportReceivesIndependentVideoReports() async throws {
 
 /// Requires the separate loopback-only Tools/InteropPeer (see interopPeerURL).
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_NETWORK_INTEROP"] == "1"))
-func appleTransportInteroperatesWithIndependentPeer() async throws {
+func transportInteroperatesWithIndependentPeer() async throws {
     let omitALPN = ProcessInfo.processInfo.environment["SWIFTRTC_NO_ALPN"] == "1"
-    let transport = try AppleRTCTransport(configuration: .init(dataChannelEnabled: true, omitDTLSALPN: omitALPN))
+    let transport = try RTCTransport(configuration: .init(dataChannelEnabled: true, omitDTLSALPN: omitALPN))
     var request = URLRequest(url: interopPeerURL)
     request.httpMethod = "POST"
     request.httpBody = Data(try await transport.makeOffer().utf8)
@@ -215,8 +215,8 @@ func appleTransportInteroperatesWithIndependentPeer() async throws {
 #if canImport(Network) && !os(watchOS)
 /// The same independent peer, with an RTP-only offer and no SCTP association.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_RTP_ONLY"] == "1"))
-func appleTransportRTPOnlyInteroperatesWithIndependentPeer() async throws {
-    let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+func transportRTPOnlyInteroperatesWithIndependentPeer() async throws {
+    let transport = try RTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     do {
         var request = URLRequest(url: interopPeerURL)
         request.httpMethod = "POST"
@@ -274,7 +274,7 @@ import Darwin
 /// port in the offer. Its echo therefore checks the retained bidirectional socket.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func hostCandidatePortCarriesICEAndMediaAndCloses() async throws {
-    let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let transport = try RTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let probe = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
     guard probe >= 0 else { throw TransportInteropTimeout() }
     defer { Darwin.close(probe) }
@@ -344,7 +344,7 @@ func hostCandidatePortCarriesICEAndMediaAndCloses() async throws {
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func cancellingHostEventConsumerReleasesSocket() async throws {
-    let transport = try AppleRTCTransport()
+    let transport = try RTCTransport()
     let offer = try await transport.makeOfferWithHostCandidates()
     guard let line = offer.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("m=audio ") }),
           let port = UInt16(line.split(separator: " ")[1]) else { throw TransportInteropTimeout() }
@@ -365,7 +365,7 @@ func cancellingHostEventConsumerReleasesSocket() async throws {
 #if canImport(Network) && !os(watchOS)
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_HOST_CANDIDATES"] == "1"))
 func unknownSourceDatagramsAreCountedAndNeverAdmitted() async throws {
-    let transport = try AppleRTCTransport()
+    let transport = try RTCTransport()
     do {
         let offer = try await transport.makeOfferWithHostCandidates()
         guard let line = offer.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("m=audio ") }),

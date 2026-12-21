@@ -1,27 +1,27 @@
 import Foundation
 
-package struct RTCPeerMediaAnswer: Sendable {
-    package let id: UUID
-    package let sdp: String
-    package let peerHolding: Bool
-    package let changesPresentation: Bool
-    package let changesCamera: Bool
+public struct RTCPeerMediaAnswer: Sendable {
+    public let id: UUID
+    public let sdp: String
+    public let peerHolding: Bool
+    public let changesPresentation: Bool
+    public let changesCamera: Bool
 }
 
-package struct RTCMediaDirectionUpdate: Sendable {
-    package struct VideoReset: Sendable {
-        package let mid: String
-        package let generation: UInt64
+public struct RTCMediaDirectionUpdate: Sendable {
+    public struct VideoReset: Sendable {
+        public let mid: String
+        public let generation: UInt64
     }
 
-    package let audioInactive: Bool
-    package let cameraSending: Bool
-    package let cameraChanged: Bool
-    package let presentationMID: String?
-    package let presentationSource: UInt32?
-    package var presentationSending: Bool { presentationSource != nil }
-    package let videoResets: [VideoReset]
-    package let presentationChanged: Bool
+    public let audioInactive: Bool
+    public let cameraSending: Bool
+    public let cameraChanged: Bool
+    public let presentationMID: String?
+    public let presentationSource: UInt32?
+    public var presentationSending: Bool { presentationSource != nil }
+    public let videoResets: [VideoReset]
+    public let presentationChanged: Bool
 }
 
 /// Updates the directions or a single video track while retaining the

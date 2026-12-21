@@ -293,8 +293,8 @@ func directCameraCanBeAddedAfterAudioWithoutChangingThePresentation(answererEnab
 }
 
 private final class DirectMediaFixture {
-    let caller: NativeRTCSession
-    let answerer: NativeRTCSession
+    let caller: RTCSession
+    let answerer: RTCSession
     private var now: UInt64 = 10
     private(set) var connectedEvents = 0
     private let opus = Data([0xf8, 0xff, 0xfe])
@@ -302,9 +302,9 @@ private final class DirectMediaFixture {
 
     init(asymmetric: Bool = false, simulatePresentationPeer: Bool = false, answererIsAudioOnly: Bool = false,
          startsWithAudio: Bool = false) throws {
-        caller = try NativeRTCSession(configuration: .init(videoEnabled: !startsWithAudio, dataChannelEnabled: asymmetric,
+        caller = try RTCSession(configuration: .init(videoEnabled: !startsWithAudio, dataChannelEnabled: asymmetric,
             receiveOnlySharingVideo: simulatePresentationPeer, reserveSharingSender: simulatePresentationPeer, dataChannelOptional: asymmetric))
-        answerer = try NativeRTCSession(configuration: .init(videoEnabled: !answererIsAudioOnly && !startsWithAudio,
+        answerer = try RTCSession(configuration: .init(videoEnabled: !answererIsAudioOnly && !startsWithAudio,
             dataChannelEnabled: false, allowsDirectPresentation: !answererIsAudioOnly, allowsDirectCameraUpgrade: !answererIsAudioOnly))
         var offer = withCandidate(try caller.makeOffer(), port: 23456)
         if asymmetric {

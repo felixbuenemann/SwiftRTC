@@ -19,7 +19,7 @@ private func answerWithoutRemoteVideoFeedback() throws -> String {
     #expect(video.receiveNACK && video.receivePLI)
     let receiver = RTCH264Receiver(ssrc: 9, video: video)
     #expect(receiver.nackEnabled && receiver.pliEnabled)
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let local = try session.makeOffer()
     #expect(local.contains("a=rtcp-fb:107 nack\r\n") && local.contains("a=rtcp-fb:107 nack pli\r\n"))
     _ = try session.applyAnswer(text)
@@ -115,7 +115,7 @@ private func answerWithoutRemoteVideoFeedback() throws -> String {
 }
 
 @Test func rtcEmitsReadyOpusBeforeSimultaneouslyReadyVideo() throws {
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false)
     _ = try engine.applyAnswer(answerWithoutRemoteVideoFeedback())
     let key = Data(repeating: 3, count: 32), salt = Data(repeating: 5, count: 12)
     let sender = try RTCSRTP(masterKey: key, masterSalt: salt)

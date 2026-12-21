@@ -4,7 +4,7 @@ import Testing
 
 @Test func screenAndCameraUseIndependentAuthenticatedRTPAndFeedback() throws {
     let identity = try RTCIdentity()
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false,
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false,
                                     receiveOnlySharingVideo: true, reserveSharingSender: true)
     let offer = try engine.makeOffer()
     let sections = offer.components(separatedBy: "m=video ")
@@ -25,7 +25,7 @@ import Testing
     _ = try engine.applyAnswer(answer)
     #expect(engine.screenShareSendProfile != nil)
 
-    let rejected = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false,
+    let rejected = try RTCEngine(videoEnabled: true, dataChannelEnabled: false,
                                       receiveOnlySharingVideo: true, reserveSharingSender: true)
     let remoteReceive = answer.components(separatedBy: "m=video ")
     _ = try rejected.applyAnswer((remoteReceive.dropLast() + [remoteReceive[2].replacingOccurrences(of: "a=sendrecv", with: "a=sendonly")]).joined(separator: "m=video "))

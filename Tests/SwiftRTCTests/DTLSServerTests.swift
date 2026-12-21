@@ -78,7 +78,7 @@ private func dtlsPair(serverPeerFingerprint: Data? = nil) throws -> (RTCDTLS, RT
                                  ssrc: 123, videoSSRC: 456, dataChannelEnabled: false)
     let active = audio.replacingOccurrences(of: "a=setup:actpass", with: "a=setup:active") + "a=candidate:1 1 UDP 1234 127.0.0.1 12345 typ host\r\n"
     #expect(try RTCSDP(answer: active, dataChannelOffered: false).setup == "active")
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false)
     _ = try engine.applyAnswer(active)
     for role in ["actpass", "holdconn", "unknown"] {
         let bad = audio.replacingOccurrences(of: "a=setup:actpass", with: "a=setup:\(role)")
@@ -88,5 +88,5 @@ private func dtlsPair(serverPeerFingerprint: Data? = nil) throws -> (RTCDTLS, RT
                                        ssrc: 123, videoSSRC: 456, dataChannelEnabled: true)
         .replacingOccurrences(of: "a=setup:actpass", with: "a=setup:active")
     #expect(throws: SwiftRTCError.self) { try RTCSDP(answer: application) }
-    #expect(throws: SwiftRTCError.self) { try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: true).applyAnswer(application) }
+    #expect(throws: SwiftRTCError.self) { try RTCEngine(videoEnabled: true, dataChannelEnabled: true).applyAnswer(application) }
 }

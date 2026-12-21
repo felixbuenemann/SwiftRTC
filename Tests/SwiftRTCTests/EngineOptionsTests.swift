@@ -3,7 +3,7 @@ import Testing
 @testable import SwiftRTC
 
 @Test func endpointNameAppearsInTheOfferAsSessionNameAndLowercasedCNAME() throws {
-    let offer = try SwiftRTCEngine(videoEnabled: true, name: "MyApp").makeOffer()
+    let offer = try RTCEngine(videoEnabled: true, name: "MyApp").makeOffer()
     let lines = offer.components(separatedBy: "\r\n")
     #expect(lines.contains("s=MyApp"))
     #expect(lines.contains("a=msid-semantic: WMS myapp"))
@@ -12,7 +12,7 @@ import Testing
 }
 
 @Test func defaultEndpointNameIsSwiftRTC() throws {
-    let offer = try SwiftRTCEngine().makeOffer()
+    let offer = try RTCEngine().makeOffer()
     #expect(offer.contains("\r\ns=SwiftRTC\r\n") && offer.contains(" cname:swiftrtc\r\n"))
     #expect(!offer.contains("m=video"))
 }
@@ -26,23 +26,23 @@ import Testing
 
 @Test(arguments: ["", "has space", "ümlaut", String(repeating: "x", count: 33), "a:b"])
 func invalidEndpointNamesAreRejected(_ name: String) {
-    #expect(throws: SwiftRTCError.self) { try SwiftRTCEngine(name: name) }
+    #expect(throws: SwiftRTCError.self) { try RTCEngine(name: name) }
 }
 
 @Test func sourceDescriptionKeepsTheWireFormatOfAnEightByteName() {
-    let packet = SwiftRTCEngine.sourceDescription(source: 0x0102_0304, cname: "watchgpt")
+    let packet = RTCEngine.sourceDescription(source: 0x0102_0304, cname: "watchgpt")
     #expect(packet == Data([0x81, 202, 0, 4, 1, 2, 3, 4, 1, 8]) + Data("watchgpt".utf8) + Data([0, 0]))
 }
 
 @Test func sourceDescriptionKeepsTheWireFormatOfAFiveByteName() {
-    let packet = SwiftRTCEngine.sourceDescription(source: 0x0102_0304, cname: "teamz")
+    let packet = RTCEngine.sourceDescription(source: 0x0102_0304, cname: "teamz")
     #expect(packet == Data([0x81, 202, 0, 3, 1, 2, 3, 4, 1, 5]) + Data("teamz".utf8) + Data([0]))
 }
 
 @Test func sourceDescriptionIsPaddedToWholeWordsWithATerminatingZero() throws {
     for length in 1...32 {
         let name = String(repeating: "n", count: length)
-        let packet = SwiftRTCEngine.sourceDescription(source: 7, cname: name)
+        let packet = RTCEngine.sourceDescription(source: 7, cname: name)
         var reader = RTCReader(packet)
         #expect(try reader.u8() == 0x81 && reader.u8() == 202)
         #expect(Int(try reader.u16()) * 4 + 4 == packet.count)
@@ -56,6 +56,6 @@ func invalidEndpointNamesAreRejected(_ name: String) {
 }
 
 @Test func emptyOrOversizedDataChannelLabelsAreRejected() {
-    #expect(throws: SwiftRTCError.self) { try SwiftRTCEngine(channelLabel: "") }
-    #expect(throws: SwiftRTCError.self) { try SwiftRTCEngine(channelLabel: String(repeating: "x", count: 256)) }
+    #expect(throws: SwiftRTCError.self) { try RTCEngine(channelLabel: "") }
+    #expect(throws: SwiftRTCError.self) { try RTCEngine(channelLabel: String(repeating: "x", count: 256)) }
 }

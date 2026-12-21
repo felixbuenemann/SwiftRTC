@@ -3,7 +3,7 @@ import Testing
 @testable import SwiftRTC
 
 @Test func galleryOfferIncludesDistinctSharingAndDataSections() throws {
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true,
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true,
         additionalReceiveVideoSections: 9, additionalSendReceiveVideoSections: 5,
         receiveVideoRTX: true, receiveOnlySharingVideo: true, advertiseDataWireSSRC: true))
     let offer = try session.makeOffer()
@@ -44,7 +44,7 @@ import Testing
     #expect(unbounded.incomingVideo(for: taggedShare)?.mid == "11")
     #expect(unbounded.incomingVideo(for: untaggedShare) == nil)
     #expect(unbounded.incomingVideo(for: cameraPacket)?.mid == "1")
-    let receiver = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: true,
+    let receiver = try RTCEngine(videoEnabled: true, dataChannelEnabled: true,
         additionalReceiveVideoSections: 9, additionalSendReceiveVideoSections: 5, receiveVideoRTX: true,
         receiveOnlySharingVideo: true, advertiseDataWireSSRC: true)
     _ = try receiver.applyAnswer(unboundedAnswer)
@@ -64,15 +64,15 @@ import Testing
 }
 
 @Test func sharingAndDataOptionsRemainOptInAndBounded() throws {
-    let legacy = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true)).makeOffer()
+    let legacy = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true)).makeOffer()
     #expect(!legacy.contains("applicationsharing-video") && !legacy.contains("a=x-ssrc-range:"))
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(videoEnabled: false, receiveOnlySharingVideo: true)) }
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(dataChannelEnabled: false, advertiseDataWireSSRC: true)) }
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(additionalReceiveVideoSections: 19, receiveOnlySharingVideo: true)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(videoEnabled: false, receiveOnlySharingVideo: true)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(dataChannelEnabled: false, advertiseDataWireSSRC: true)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(additionalReceiveVideoSections: 19, receiveOnlySharingVideo: true)) }
 }
 
 @Test func reservedSharingSenderDoesNotChangeActualCameraSender() throws {
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true,
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: true,
         additionalReceiveVideoSections: 9, additionalSendReceiveVideoSections: 5, receiveVideoRTX: true,
         receiveOnlySharingVideo: true, advertiseDataWireSSRC: true, reserveSharingSender: true))
     let offer = try session.makeOffer()
@@ -97,5 +97,5 @@ import Testing
     _ = try session.applyAnswer(answer)
     #expect(session.negotiatedVideo?.canSend == false)
     #expect(session.negotiatedVideo?.canReceive == true)
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(reserveSharingSender: true)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(reserveSharingSender: true)) }
 }

@@ -3,9 +3,9 @@ import Testing
 @testable import SwiftRTC
 
 @Test func reducedSizeIsAnOptInVideoOfferCapability() throws {
-    let legacy = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false)).makeOffer()
+    let legacy = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false)).makeOffer()
     #expect(!legacy.contains("a=rtcp-rsize"))
-    let gallery = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
+    let gallery = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
         additionalReceiveVideoSections: 9, receiveOnlySharingVideo: true, h264Profile: .high, offerReducedSizeRTCP: true)).makeOffer()
     let sections = gallery.components(separatedBy: "m=video ").dropFirst()
     #expect(sections.count == 11)
@@ -15,9 +15,9 @@ import Testing
 }
 
 @Test func authenticatedStandaloneControlPacketsRetainSSRCTargeting() throws {
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false)
     let offer = try engine.makeOffer()
-    let peer = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let peer = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let answer = try peer.answerOffer(withCandidate(offer, port: 23456)).sdp
     _ = try engine.applyAnswer(withCandidate(answer, port: 23457))
     let sections = offer.components(separatedBy: "m=video ")

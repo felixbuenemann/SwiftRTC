@@ -14,7 +14,7 @@ func fullICE_DTLS_AES256_Opus_H264_NACK_PLI_AndFragmentedSCTPInteroperateWithStr
     let synthetic = try H264AccessUnit(nalUnits: [Data([0x65]) + Data(repeating: 0x42, count: 5000)], timestamp: 0)
     let source = synthetic
     let expectedNALs = source.nalUnits.filter { ![9,12].contains($0[0] & 31) }
-    let session = try NativeRTCSession(configuration: .init(dataChannelEnabled: true))
+    let session = try RTCSession(configuration: .init(dataChannelEnabled: true))
     var request = URLRequest(url: interopPeerURL)
     request.httpMethod = "POST"; request.httpBody = Data(try session.makeOffer().utf8); request.timeoutInterval = 3
     request.setValue("application/sdp", forHTTPHeaderField: "Content-Type")

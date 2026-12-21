@@ -3,7 +3,7 @@ import Testing
 @testable import SwiftRTC
 
 @Test func sevenPartyOfferPreservesOneSenderAndSixDistinctReceiveOnlySections() throws {
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false, additionalReceiveVideoSections: 6))
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false, additionalReceiveVideoSections: 6))
     let offer = try session.makeOffer()
     #expect(offer.contains("a=group:BUNDLE 0 1 2 3 4 5 6 7\r\n"))
     #expect(offer.components(separatedBy: "m=video ").count - 1 == 7)
@@ -11,7 +11,7 @@ import Testing
     let videoSections = offer.components(separatedBy: "m=video ").dropFirst()
     #expect(videoSections.dropFirst().allSatisfy { !$0.contains("a=ssrc:") })
     #expect(offer.components(separatedBy: "a=ssrc:").count - 1 == 4)
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(additionalReceiveVideoSections: 20)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(additionalReceiveVideoSections: 20)) }
 }
 
 @Test func declaredReceiveSSRCsDemultiplexSeveralVideosWithoutMIDAndRejectAmbiguity() throws {
@@ -45,7 +45,7 @@ import Testing
 }
 
 @Test func capturedSeventeenCameraOfferHasSixUniqueSenders() throws {
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
         additionalReceiveVideoSections: 16, additionalSendReceiveVideoSections: 5))
     let offer = try session.makeOffer()
     let sections = offer.components(separatedBy: "m=video ").dropFirst()
@@ -64,8 +64,8 @@ import Testing
             #expect(!lines.contains { $0.hasPrefix("a=ssrc:") || $0.hasPrefix("a=ssrc-group:") })
         }
     }
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(additionalReceiveVideoSections: 4, additionalSendReceiveVideoSections: 5)) }
-    #expect(throws: SwiftRTCError.self) { try NativeRTCSession(configuration: .init(additionalReceiveVideoSections: 16, additionalSendReceiveVideoSections: 6)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(additionalReceiveVideoSections: 4, additionalSendReceiveVideoSections: 5)) }
+    #expect(throws: SwiftRTCError.self) { try RTCSession(configuration: .init(additionalReceiveVideoSections: 16, additionalSendReceiveVideoSections: 6)) }
     var answer = offer.replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive")
         .replacingOccurrences(of: "a=recvonly", with: "a=sendonly")
     answer += "a=candidate:1 1 UDP 1234 127.0.0.1 18776 typ host\r\n"
@@ -75,7 +75,7 @@ import Testing
     #expect(parsed.videos.filter(\.canReceive).count == 17)
     _ = try session.applyAnswer(answer)
     #expect(session.negotiatedVideo?.canSend == true)
-    let rejectedPrimary = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
+    let rejectedPrimary = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
         additionalReceiveVideoSections: 16, additionalSendReceiveVideoSections: 5))
     var parts = answer.components(separatedBy: "m=video ")
     parts[1] = parts[1].replacingOccurrences(of: "9 UDP/TLS/RTP/SAVPF", with: "0 UDP/TLS/RTP/SAVPF")

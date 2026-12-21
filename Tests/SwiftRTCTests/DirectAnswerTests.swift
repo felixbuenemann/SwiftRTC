@@ -13,7 +13,7 @@ func withCandidate(_ description: String, port: UInt16) -> String {
 }
 
 @Test func directAnswerNegotiatesOfferPayloadsAndRejectsUnsupportedSectionsInPlace() throws {
-    let caller = try NativeRTCSession(configuration: .init(videoEnabled: true, additionalReceiveVideoSections: 1))
+    let caller = try RTCSession(configuration: .init(videoEnabled: true, additionalReceiveVideoSections: 1))
     let offer = withCandidate(try caller.makeOffer(), port: 23456)
         .replacingOccurrences(of: "a=group:BUNDLE 0 1 2 3", with: "a=group:BUNDLE voice camera secondary data")
         .replacingOccurrences(of: "a=mid:0\r\n", with: "a=mid:voice\r\n")
@@ -26,7 +26,7 @@ func withCandidate(_ description: String, port: UInt16) -> String {
         .replacingOccurrences(of: " 107\r\n", with: " 99\r\n")
         .replacingOccurrences(of: ":107 ", with: ":99 ")
         .replacingOccurrences(of: "a=mid:camera\r\na=sendrecv", with: "a=mid:camera\r\na=sendonly")
-    let callee = try NativeRTCSession(configuration: .init(videoEnabled: true))
+    let callee = try RTCSession(configuration: .init(videoEnabled: true))
     let result = try callee.answerOffer(offer)
     let parsed = try RTCSDP.splitSections(result.sdp)
     #expect(parsed.session.contains("a=group:BUNDLE voice camera"))
@@ -74,7 +74,7 @@ func withCandidate(_ description: String, port: UInt16) -> String {
 }
 
 @Test func directAnswerInheritsBundleTagAndRejectsVideoWithNoCompatibleCodec() throws {
-    let caller = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let caller = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let offer = withCandidate(try caller.makeOffer(), port: 23456)
     let parts = try RTCSDP.splitSections(offer)
     let transportPrefixes = ["a=ice-ufrag:", "a=ice-pwd:", "a=fingerprint:", "a=setup:", "a=candidate:"]
@@ -84,7 +84,7 @@ func withCandidate(_ description: String, port: UInt16) -> String {
     } + parts.media[0].filter { $0.hasPrefix("a=candidate:") }
     let session = parts.session.map { $0 == "a=group:BUNDLE 0 1" ? "a=group:BUNDLE 1 0" : $0 }
     let bundled = (session + camera + audio).joined(separator: "\r\n") + "\r\n"
-    let callee = try NativeRTCSession(configuration: .init(videoEnabled: true))
+    let callee = try RTCSession(configuration: .init(videoEnabled: true))
     let result = try callee.answerOffer(bundled)
     let parsed = try RTCSDP.splitSections(result.sdp)
     #expect(parsed.session.contains("a=group:BUNDLE 0"))
@@ -95,8 +95,8 @@ func withCandidate(_ description: String, port: UInt16) -> String {
 }
 
 @Test func directAnswerCanRetryAfterInvalidOfferAndConnectBidirectionalMedia() throws {
-    let caller = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
-    let callee = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let caller = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let callee = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let offer = withCandidate(try caller.makeOffer(), port: 23456)
     #expect(throws: SwiftRTCError.self) {
         try callee.answerOffer(offer.replacingOccurrences(of: "a=mid:1\r\n", with: "a=mid:0\r\n"))
@@ -150,9 +150,9 @@ enum UnavailableDataScenario: CaseIterable { case rejected, unsupportedRole, tim
 
 @Test(arguments: RTCMediaDirection.allCases)
 func encryptedOpusFollowsTheNegotiatedDirections(_ remoteDirection: RTCMediaDirection) throws {
-    let configuration = NativeRTCSession.Configuration(videoEnabled: false, dataChannelEnabled: false)
-    let caller = try NativeRTCSession(configuration: configuration)
-    let callee = try NativeRTCSession(configuration: configuration)
+    let configuration = RTCSession.Configuration(videoEnabled: false, dataChannelEnabled: false)
+    let caller = try RTCSession(configuration: configuration)
+    let callee = try RTCSession(configuration: configuration)
     let offer = withCandidate(try caller.makeOffer(), port: 23456)
     let answer = try callee.answerOffer(offer).sdp
         .replacingOccurrences(of: "a=sendrecv\r\n", with: "a=\(remoteDirection.rawValue)\r\n")
@@ -197,8 +197,8 @@ func encryptedOpusFollowsTheNegotiatedDirections(_ remoteDirection: RTCMediaDire
 }
 
 @Test(arguments: UnavailableDataScenario.allCases) func optionalDataFailureKeepsAudioAndVideoConnected(_ scenario: UnavailableDataScenario) throws {
-    let caller = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelOptional: true))
-    let callee = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let caller = try RTCSession(configuration: .init(videoEnabled: true, dataChannelOptional: true))
+    let callee = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let offer = withCandidate(try caller.makeOffer(), port: 23456)
     let remoteOffer = scenario == .timesOut ? offer.replacingOccurrences(of: "a=setup:actpass", with: "a=setup:active") : offer
     var answer = try callee.answerOffer(remoteOffer).sdp
@@ -246,13 +246,13 @@ func encryptedOpusFollowsTheNegotiatedDirections(_ remoteDirection: RTCMediaDire
 }
 
 @Test func meetingAnswerKeepsSeparateGalleryAndSharingSectionsAndUsesOfferedRTXPayload() throws {
-    let mixer = try NativeRTCSession(configuration: .init(videoEnabled: true, additionalReceiveVideoSections: 3,
+    let mixer = try RTCSession(configuration: .init(videoEnabled: true, additionalReceiveVideoSections: 3,
         additionalSendReceiveVideoSections: 2, receiveVideoRTX: true, receiveOnlySharingVideo: true, reserveSharingSender: true))
     let offer = withCandidate(try mixer.makeOffer(), port: 23456)
         .replacingOccurrences(of: "a=mid:1\r\na=sendrecv", with: "a=mid:1\r\na=sendonly")
         .replacingOccurrences(of: "107 99", with: "107 118")
         .replacingOccurrences(of: ":99 ", with: ":118 ")
-    let callee = try NativeRTCSession(configuration: .init(videoEnabled: true, additionalReceiveVideoSections: 1,
+    let callee = try RTCSession(configuration: .init(videoEnabled: true, additionalReceiveVideoSections: 1,
         receiveVideoRTX: true, receiveOnlySharingVideo: true, advertiseDataWireSSRC: true, reserveSharingSender: true))
     let result = try callee.answerMeetingOffer(offer)
     let parsed = try RTCSDP.splitSections(result.sdp)
@@ -275,7 +275,7 @@ func encryptedOpusFollowsTheNegotiatedDirections(_ remoteDirection: RTCMediaDire
     #expect(callee.screenShareSendProfile != nil)
     #expect(result.candidates.map(\.port) == [23456])
 
-    let activePeer = try NativeRTCSession(configuration: .init(videoEnabled: true))
+    let activePeer = try RTCSession(configuration: .init(videoEnabled: true))
     let reversed = try activePeer.answerMeetingOffer(offer.replacingOccurrences(of: "a=setup:actpass", with: "a=setup:active"))
     let reversedSDP = try RTCSDP.splitSections(reversed.sdp)
     #expect(reversedSDP.media[0].contains("a=setup:passive"))
@@ -284,9 +284,9 @@ func encryptedOpusFollowsTheNegotiatedDirections(_ remoteDirection: RTCMediaDire
 }
 
 @Test func meetingAnswerReceivesEncryptedCameraAndPresentationOnDifferentMIDs() throws {
-    let mixer = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
+    let mixer = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
         additionalReceiveVideoSections: 1, receiveOnlySharingVideo: true, reserveSharingSender: true))
-    let callee = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
+    let callee = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
         additionalReceiveVideoSections: 1, receiveOnlySharingVideo: true))
     let offer = withCandidate(try mixer.makeOffer(), port: 23456)
     let answer = try callee.answerMeetingOffer(offer).sdp

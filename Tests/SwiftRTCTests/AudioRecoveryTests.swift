@@ -218,7 +218,7 @@ private func audio(_ sequence: UInt64, _ timestamp: UInt32) -> RTCSRTP.Audio {
 
 @Test(arguments: [false, true])
 func authenticatedAudioGoodbyeAllowsAReplacementWithAFreshRTPClock(useRED: Bool) throws {
-    let engine = try SwiftRTCEngine(videoEnabled: false, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: false, dataChannelEnabled: false)
     let answer = try engine.makeOffer().replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive")
         + "a=candidate:1 1 UDP 1234 127.0.0.1 18776 typ host\r\n"
     _ = try engine.applyAnswer(answer)
@@ -240,7 +240,7 @@ func authenticatedAudioGoodbyeAllowsAReplacementWithAFreshRTPClock(useRED: Bool)
         return try sender.protectControl(packet)
     }
 
-    func playout(_ events: [NativeRTCSession.Event]) -> [UInt64] {
+    func playout(_ events: [RTCSession.Event]) -> [UInt64] {
         events.compactMap {
             if case .opus(let bytes, let timestamp) = $0, bytes == opus { return timestamp }
             return nil
@@ -301,7 +301,7 @@ func authenticatedAudioGoodbyeAllowsAReplacementWithAFreshRTPClock(useRED: Bool)
 }
 
 @Test func passThroughEngineHandsPacketsAndLateRedundantCopiesOnAsTheyArrive() throws {
-    let engine = try SwiftRTCEngine(videoEnabled: false, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: false, dataChannelEnabled: false)
     engine.audioPassThrough = true
     let answer = try engine.makeOffer().replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive")
         + "a=candidate:1 1 UDP 1234 127.0.0.1 18776 typ host\r\n"
@@ -313,7 +313,7 @@ func authenticatedAudioGoodbyeAllowsAReplacementWithAFreshRTPClock(useRED: Bool)
     func packet(_ index: UInt64, _ timestamp: UInt32, payload: Data, type: UInt8) throws -> Data {
         try sender.protectAudio(payload: payload, payloadType: type, ssrc: 12, timestamp: timestamp, index: index)
     }
-    func arrived(_ events: [NativeRTCSession.Event]) -> [String] {
+    func arrived(_ events: [RTCSession.Event]) -> [String] {
         events.compactMap {
             switch $0 {
             case .opusPacket(let bytes, let timestamp, let sequence): "\(bytes == opus ? "p" : "r")\(timestamp)/\(sequence)"

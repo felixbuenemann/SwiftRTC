@@ -9,7 +9,7 @@ private struct ServerInteropTimeout: Error {}
 /// into the active role; the native production offer remains actpass.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["SWIFTRTC_DTLS_SERVER_INTEROP"] == "1"))
 func serverDTLSInteroperatesWithIndependentActivePeer() async throws {
-    let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let transport = try RTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     do {
         var request = URLRequest(url: interopPeerURL)
         request.httpMethod = "POST"; request.timeoutInterval = 3

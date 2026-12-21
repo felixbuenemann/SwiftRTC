@@ -28,7 +28,7 @@ import Testing
 }
 
 @Test func receiverCapacityIsReusedAfterMoreThanSixteenRetirements() throws {
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false)
     var answer = try engine.makeOffer().replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive")
     answer = answer.replacingOccurrences(of: "a=mid:1\r\n", with: "a=mid:1\r\na=x-ssrc-range:1000-1999\r\n")
     answer += "a=candidate:1 1 UDP 1234 127.0.0.1 18776 typ host\r\n"
@@ -45,7 +45,7 @@ import Testing
 
 @Test(arguments: [false, true])
 func fullGalleryPreservesPresentationAndItsEncryptedRepairPackets(presentationFirst: Bool) throws {
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false, additionalReceiveVideoSections: 15,
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false, additionalReceiveVideoSections: 15,
                                     receiveVideoRTX: true, receiveOnlySharingVideo: true)
     var answer = try engine.makeOffer().replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive")
         .replacingOccurrences(of: "a=recvonly", with: "a=sendonly")
@@ -86,7 +86,7 @@ func fullGalleryPreservesPresentationAndItsEncryptedRepairPackets(presentationFi
 
 @Test(arguments: [false, true])
 func coalescedGalleryRetainsPresentationAtItsRemoteSourceLimit(presentationFirst: Bool) async throws {
-    let transport = try AppleRTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
+    let transport = try RTCTransport(configuration: .init(videoEnabled: true, dataChannelEnabled: false,
         additionalReceiveVideoSections: 15, receiveOnlySharingVideo: true), coalesceVideo: true)
     let unit = try H264AccessUnit(nalUnits: [Data([0x65, 1])], timestamp: 1)
     let cameras: [UInt32] = Array(1...16)
@@ -103,12 +103,12 @@ func coalescedGalleryRetainsPresentationAtItsRemoteSourceLimit(presentationFirst
 }
 
 private struct VideoDepartureFixture {
-    let engine: SwiftRTCEngine
+    let engine: RTCEngine
     let sender: RTCSRTP
     let receiver: RTCSRTP
 
     init() throws {
-        engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false, additionalReceiveVideoSections: 1,
+        engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false, additionalReceiveVideoSections: 1,
                                     receiveVideoRTX: true)
         var answer = try engine.makeOffer().replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive")
             .replacingOccurrences(of: "a=recvonly", with: "a=sendonly")
@@ -241,7 +241,7 @@ private struct VideoDepartureFixture {
 }
 
 @Test func coalescedVideoRetiresOnlyTheNamedSourceLifetime() async throws {
-    let transport = try AppleRTCTransport(configuration: .init(dataChannelEnabled: false), coalesceVideo: true)
+    let transport = try RTCTransport(configuration: .init(dataChannelEnabled: false), coalesceVideo: true)
     let frame = try H264AccessUnit(nalUnits: [Data([0x65, 1])], timestamp: 1)
     transport.routeRTCEvent(.h264(frame, ssrc: 10, mid: "1", generation: 0, ordinal: 1))
     let pulled = try #require(transport.takeVideoBatch().first)
@@ -260,7 +260,7 @@ private struct VideoDepartureFixture {
 }
 
 @Test func coalescedVideoDoesNotOverflowReliableControlAndRetainsSlowSources() async throws {
-    let transport = try AppleRTCTransport(configuration: .init(dataChannelEnabled: false), coalesceVideo: true)
+    let transport = try RTCTransport(configuration: .init(dataChannelEnabled: false), coalesceVideo: true)
     let key = try H264AccessUnit(nalUnits: [Data([0x65, 1])], timestamp: 1)
     transport.routeRTCEvent(.connected)
     for id: UInt32 in 1...6 { transport.routeRTCEvent(.h264(key, ssrc: id, mid: String(id), generation: 0, ordinal: UInt64(id))) }

@@ -2,8 +2,8 @@ import Foundation
 
 /// Socket-free custom Swift WebRTC engine. Its owner serializes calls and owns
 /// Network.framework connections, audio converters and one deadline-driven timer.
-final class SwiftRTCEngine {
-    typealias Event = NativeRTCSession.Event
+final class RTCEngine {
+    typealias Event = RTCSession.Event
     private struct Route {
         let address: Data
         let port: UInt16
@@ -198,7 +198,7 @@ final class SwiftRTCEngine {
         return kind
     }
     private var nominatingRoute: Int?
-    var negotiatedVideo: NativeRTCSession.VideoNegotiation? {
+    var negotiatedVideo: RTCSession.VideoNegotiation? {
         remote.map { answer in
             let outgoing = answer.videos.first { $0.mid == cameraMID && $0.canSend && updatedDirections[$0.mid]?.sends != false }
             return .init(canSend: outgoing != nil, canReceive: answer.videos.contains { $0.canReceive && updatedDirections[$0.mid]?.receives != false },
@@ -215,7 +215,7 @@ final class SwiftRTCEngine {
     var canReceiveCamera: Bool {
         remote?.videos.contains { $0.mid != sharingMID && $0.canReceive && updatedDirections[$0.mid]?.receives != false } == true
     }
-    var remoteAudioPreferences: NativeRTCSession.AudioPreferences? {
+    var remoteAudioPreferences: RTCSession.AudioPreferences? {
         remote.map { .init(inbandFEC: $0.audioFECPreferred, dtx: $0.audioDTXPreferred) }
     }
     var negotiatedSRTPKeyBits: Int? { dtls?.connected == true ? dtls!.srtpKeyLength * 8 : nil }
@@ -238,7 +238,7 @@ final class SwiftRTCEngine {
                      cameraSent: cameraSender.mediaHealth, screenSent: sharingSender?.mediaHealth,
                      videoReceived: receivedVideo)
     }
-    var diagnostics: NativeRTCSession.Diagnostics {
+    var diagnostics: RTCSession.Diagnostics {
         let traceEntries = trace + [dtls?.negotiationSummary.map { "dtls<" + $0 + ">" }].compactMap { $0 }
         let packetTrace = traceEntries.joined(separator: " ")
         return .init(answerApplied: remote != nil, activeICEChecks: routes.count, selectedRoute: selectedRoute,

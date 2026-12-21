@@ -82,7 +82,7 @@ import Testing
 }
 
 @Test func publicReceiveStageDiagnosticsStartAtZero() throws {
-    let session = try NativeRTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
+    let session = try RTCSession(configuration: .init(videoEnabled: true, dataChannelEnabled: false))
     let value = session.diagnostics
     #expect(value.incomingRTPAuthenticated == 0 && value.srtpRejectedPackets == 0)
     #expect(value.srtpAuthenticationFailures == 0 && value.srtpReplayDrops == 0 && value.srtpMalformedPackets == 0 && value.srtpSSRCBudgetDrops == 0)

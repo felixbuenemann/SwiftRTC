@@ -5,7 +5,7 @@ import Testing
 /// A refused frame is dropped whole, so the caller can drop it and go on.
 @Test func refusedVideoFrameConsumesNoSequenceNumbers() throws {
     let identity = try RTCIdentity()
-    let engine = try SwiftRTCEngine(videoEnabled: true, dataChannelEnabled: false)
+    let engine = try RTCEngine(videoEnabled: true, dataChannelEnabled: false)
     let offer = try engine.makeOffer()
     let candidate = "a=candidate:1 1 UDP 1234 127.0.0.1 34567 typ host\r\n"
     let local = try RTCSDP(answer: offer.replacingOccurrences(of: "a=setup:actpass", with: "a=setup:passive") + candidate, dataChannelOffered: false)

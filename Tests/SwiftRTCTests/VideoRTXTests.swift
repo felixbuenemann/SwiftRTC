@@ -17,8 +17,8 @@ private func rtxAnswer(fid: Bool = true, apt: Int = 107, wireMIDs: [String: Stri
 }
 
 @Test func rtxOfferIsOptInAndRequiresMatchingApt() throws {
-    let plain = try NativeRTCSession(configuration: .init(dataChannelEnabled: false)).makeOffer()
-    let enabled = try NativeRTCSession(configuration: .init(dataChannelEnabled: false, receiveVideoRTX: true)).makeOffer()
+    let plain = try RTCSession(configuration: .init(dataChannelEnabled: false)).makeOffer()
+    let enabled = try RTCSession(configuration: .init(dataChannelEnabled: false, receiveVideoRTX: true)).makeOffer()
     #expect(!plain.contains("a=rtpmap:99 rtx/90000"))
     #expect(enabled.contains("m=video 9 UDP/TLS/RTP/SAVPF 107 99\r\n"))
     #expect(enabled.contains("a=fmtp:99 apt=107\r\n"))
