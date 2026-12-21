@@ -111,7 +111,7 @@ func fullICE_DTLS_AES256_Opus_H264_NACK_PLI_AndFragmentedSCTPInteroperateWithStr
                     videoEcho = true
                 }
             case .keyFrameRequested: pli = true
-            case .screenShareKeyFrameRequested: break
+            case .screenShareKeyFrameRequested, .peerFeedback: break
             case .opusGap, .opusPacket, .opusLost, .opusRemoteLoss, .audioContributors, .binary, .remoteAudioEnded, .remoteVideoEnded: break
             }
         }

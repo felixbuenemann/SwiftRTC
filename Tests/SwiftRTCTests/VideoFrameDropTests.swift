@@ -43,14 +43,14 @@ import Testing
         }.compactMap { try rx.unprotectAudio($0) }.filter { $0.ssrc != 201 }.map(\.sequence)
     }
     _ = try sequences()
-    let large = try H264AccessUnit(nalUnits: [Data([0x65]) + Data(repeating: 0x42, count: 1_048_000)], timestamp: 0)
+    let large = try H264AccessUnit(nalUnits: [Data([0x65]) + Data(repeating: 0x42, count: H264AccessUnit.maximumBytes - 2_000)], timestamp: 0)
     try engine.sendH264(large, now: 30)
     // Undrained, the next large frame does not fit; it is refused whole.
     #expect(throws: SwiftRTCError("Video output queue exhausted; drain events before submitting another frame.")) {
         try engine.sendH264(try H264AccessUnit(nalUnits: large.nalUnits, timestamp: 3_000), now: 31)
     }
     let sent = try sequences()
-    #expect(sent.count > 800)
+    #expect(sent.count > 1700)
     try engine.sendH264(try H264AccessUnit(nalUnits: [Data([0x41, 0x11])], timestamp: 6_000), now: 32)
     #expect(try sequences() == [sent.last! + 1])
 }

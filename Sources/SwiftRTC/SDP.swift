@@ -111,7 +111,7 @@ struct RTCSDP: Sendable {
         videos.append(video)
     }
 
-    init(answer: String, dataChannelOffered: Bool = true, receiveVideoRTX: Bool = false, h264Profile: H264Profile = .baseline, answeringOffer: Bool = false, dataChannelOptional: Bool = false, wireMIDs: [String: String] = [:], receiveVideoPayloads: [String: UInt8] = [:]) throws {
+    init(answer: String, dataChannelOffered: Bool = true, receiveVideoRTX: Bool = false, h264Profile: H264Profile = .baseline, h264Level: UInt8? = nil, answeringOffer: Bool = false, dataChannelOptional: Bool = false, wireMIDs: [String: String] = [:], receiveVideoPayloads: [String: UInt8] = [:]) throws {
         let (session, sections) = try Self.splitSections(answer)
         // RFC 8843 permits an accepted BUNDLE-only section to use port zero;
         // a zero-port section without bundle-only is rejected.
@@ -256,7 +256,7 @@ struct RTCSDP: Sendable {
                 var supported: [Video] = []
                 for (pt, codec) in mappings where codec == "h264/90000" {
                     let fmtp = section.first(where: { $0.hasPrefix("a=fmtp:\(pt) ") }).map { String($0.dropFirst("a=fmtp:\(pt) ".count)) } ?? ""
-                    guard let profile = Self.h264ProfileLevel(fmtp, configuredProfile: h264Profile) else { continue }
+                    guard let profile = Self.h264ProfileLevel(fmtp, configuredProfile: h264Profile, configuredLevel: h264Level) else { continue }
                     let rtxPayloads = mappings.filter { $0.value == "rtx/90000" }.compactMap { rtxPT, _ -> UInt8? in
                         let lines = section.filter { $0.hasPrefix("a=fmtp:\(rtxPT) ") }
                         guard lines.count == 1 else { return nil }
@@ -365,7 +365,16 @@ struct RTCSDP: Sendable {
         return (session, sections)
     }
 
-    static func h264ProfileLevel(_ fmtp: String, configuredProfile: H264Profile) -> String? {
+    /// The H.264 format offered for video: Teamz's validated hardware limits, or a plain
+    /// profile and level when `level` is set (for example High 5.1 for sharp screen sharing).
+    static func h264Format(profile: H264Profile, level: UInt8?) -> String {
+        if let level { return "profile-level-id=\(h264ProfileLevelID(profile: profile, level: level));packetization-mode=1;level-asymmetry-allowed=1" }
+        return profile == .high ? "profile-level-id=64001f;packetization-mode=1;level-asymmetry-allowed=1;max-fs=8160;max-mbps=244800;max-fps=3000" : "profile-level-id=42e01f;packetization-mode=1;level-asymmetry-allowed=1;max-fs=3600;max-mbps=108000;max-fps=3000"
+    }
+    static func h264ProfileLevelID(profile: H264Profile, level: UInt8?) -> String {
+        (profile == .high ? "6400" : "42e0") + String(format: "%02x", level ?? 0x1f)
+    }
+    static func h264ProfileLevel(_ fmtp: String, configuredProfile: H264Profile, configuredLevel: UInt8? = nil) -> String? {
         var parameters: [String: String] = [:]
         for value in fmtp.split(separator: ";") {
             let pair = value.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -375,11 +384,11 @@ struct RTCSDP: Sendable {
         guard parameters["packetization-mode"] == "1", profile.count == 6,
               UInt32(profile, radix: 16) != nil,
               profile.hasPrefix("42") || (configuredProfile == .high && profile.hasPrefix("6400")),
-              let level = UInt8(profile.suffix(2), radix: 16), level <= (profile.hasPrefix("6400") ? 31 : 42) else { return nil }
+              let level = UInt8(profile.suffix(2), radix: 16), level <= max(configuredLevel ?? 0, profile.hasPrefix("6400") ? 31 : 42) else { return nil }
         return profile
     }
 
-    static func offer(ufrag: String, password: String, fingerprint: Data, ssrc: UInt32, videoSSRC: UInt32? = nil, tlsID: String = UUID().uuidString.lowercased(), dataChannelEnabled: Bool = true, additionalReceiveVideoSections: Int = 0, extraSendVideoSSRCs: [UInt32] = [], receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, dataWireSSRC: UInt32? = nil, sharingSenderSSRC: UInt32? = nil, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, name: String = "SwiftRTC") throws -> String {
+    static func offer(ufrag: String, password: String, fingerprint: Data, ssrc: UInt32, videoSSRC: UInt32? = nil, tlsID: String = UUID().uuidString.lowercased(), dataChannelEnabled: Bool = true, additionalReceiveVideoSections: Int = 0, extraSendVideoSSRCs: [UInt32] = [], receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, dataWireSSRC: UInt32? = nil, sharingSenderSSRC: UInt32? = nil, h264Profile: H264Profile = .baseline, h264Level: UInt8? = nil, offerReducedSizeRTCP: Bool = false, name: String = "SwiftRTC", receiveCamera: Bool = true, offerOpusRED: Bool = true, offerTelephoneEvents: Bool = true) throws -> String {
         let cname = name.lowercased()
         guard (0...19).contains(additionalReceiveVideoSections),
               (!receiveOnlySharingVideo || (videoSSRC != nil && additionalReceiveVideoSections < 19)),
@@ -392,7 +401,7 @@ struct RTCSDP: Sendable {
               tlsID.utf8.allSatisfy({ (33...126).contains($0) }) else { throw SwiftRTCError("Invalid local DTLS identity.") }
         let hash = fingerprint.map { String(format: "%02X", $0) }.joined(separator: ":")
         let transport = ["a=ice-ufrag:\(ufrag)", "a=ice-pwd:\(password)", "a=fingerprint:sha-256 \(hash)", "a=setup:actpass", "a=tls-id:\(tlsID)"]
-        let h264Format = h264Profile == .high ? "profile-level-id=64001f;packetization-mode=1;level-asymmetry-allowed=1;max-fs=8160;max-mbps=244800;max-fps=3000" : "profile-level-id=42e01f;packetization-mode=1;level-asymmetry-allowed=1;max-fs=3600;max-mbps=108000;max-fps=3000"
+        let h264Format = Self.h264Format(profile: h264Profile, level: h264Level)
         let videoFormats = receiveVideoRTX ? "107 99" : "107"
         let reducedRTCP = offerReducedSizeRTCP ? ["a=rtcp-rsize"] : []
         let rtxLines = receiveVideoRTX ? ["a=rtpmap:99 rtx/90000", "a=fmtp:99 apt=107"] : []
@@ -403,13 +412,14 @@ struct RTCSDP: Sendable {
         let reservedChannels = !extraSendVideoSSRCs.isEmpty || sharingSenderSSRC != nil
         let audioStream = reservedChannels ? cname + "-audio" : cname
         let cameraStream = reservedChannels ? cname + "-video" : cname
-        let eventPayloads = RTCTelephoneEvents.offered.map { String($0.payloadType) }.joined(separator: " ")
+        let telephoneEvents = offerTelephoneEvents ? RTCTelephoneEvents.offered : []
+        let audioFormats = (["111"] + (offerOpusRED ? ["97"] : []) + telephoneEvents.map { String($0.payloadType) }).joined(separator: " ")
         var lines = ["v=0", "o=- 1 1 IN IP4 0.0.0.0", "s=\(name)", "t=0 0", "a=group:BUNDLE \(bundleMIDs.joined(separator: " "))", "a=msid-semantic: WMS \(reservedChannels ? "*" : cname)", "a=ice-options:trickle",
-            "m=audio 9 UDP/TLS/RTP/SAVPF 111 97 \(eventPayloads)", "c=IN IP4 0.0.0.0", "a=mid:0", "a=sendrecv", "a=rtcp-mux"] + transport + [
-            "a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1", "a=rtpmap:97 red/48000/2", "a=fmtp:97 111/111", "a=rtcp-fb:111 nack", "a=ssrc:\(ssrc) cname:\(cname)", "a=ssrc:\(ssrc) msid:\(audioStream) microphone", "a=msid:\(audioStream) microphone"]
-        lines += RTCTelephoneEvents.offered.flatMap(\.attributes)
+            "m=audio 9 UDP/TLS/RTP/SAVPF \(audioFormats)", "c=IN IP4 0.0.0.0", "a=mid:0", "a=sendrecv", "a=rtcp-mux"] + transport + [
+            "a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1"] + (offerOpusRED ? ["a=rtpmap:97 red/48000/2", "a=fmtp:97 111/111"] : []) + ["a=rtcp-fb:111 nack", "a=ssrc:\(ssrc) cname:\(cname)", "a=ssrc:\(ssrc) msid:\(audioStream) microphone", "a=msid:\(audioStream) microphone"]
+        lines += telephoneEvents.flatMap(\.attributes)
         if let videoSSRC {
-            lines += ["m=video 9 UDP/TLS/RTP/SAVPF \(videoFormats)", "c=IN IP4 0.0.0.0", "a=mid:1", "a=sendrecv", "a=rtcp-mux"] + transport + [
+            lines += ["m=video 9 UDP/TLS/RTP/SAVPF \(videoFormats)", "c=IN IP4 0.0.0.0", "a=mid:1", receiveCamera ? "a=sendrecv" : "a=sendonly", "a=rtcp-mux"] + transport + [
                 "a=rtpmap:107 H264/90000", "a=fmtp:107 \(h264Format)",
             ] + (Self.offeredVideoNACK ? ["a=rtcp-fb:107 nack"] : []) + [
                 "a=rtcp-fb:107 nack pli", "a=extmap:1 urn:ietf:params:rtp-hdrext:sdes:mid",

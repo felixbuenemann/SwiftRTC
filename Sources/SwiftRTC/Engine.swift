@@ -33,6 +33,13 @@ final class RTCEngine {
     private let maximumDatagramBytes: Int
     private let receiveVideoRTX: Bool
     private let h264Profile: H264Profile
+    private let h264Level: UInt8?
+    /// Offer choices for peers that need a smaller offer: a send-only camera, no Opus RED,
+    /// no telephone events.
+    private let receiveCamera: Bool, offerOpusRED: Bool, offerTelephoneEvents: Bool
+    /// Nil unless the owner asked for `.peerFeedback` summaries.
+    private var peerFeedback: RTCPeerFeedback?
+    private var nextFeedback: UInt64 = 0, lastCameraFrameAt: UInt64?
     private let offerReducedSizeRTCP: Bool
     private let receiveOnlySharingVideo: Bool
     private let dataWireSSRC: UInt32?
@@ -133,6 +140,7 @@ final class RTCEngine {
     private var audioReceiver = RTCAudioReceiver()
     /// The owner times the audio's playout itself: see `RTCAudioReceiver.passThrough`.
     var audioPassThrough: Bool { get { audioReceiver.passThrough } set { audioReceiver.passThrough = newValue } }
+    var simulatedAudioLoss: Bool { get { audioReceiver.simulatedLoss } set { audioReceiver.simulatedLoss = newValue } }
     var audioTimeline: [String] { audioReceiver.timelineSummary }
     private let repairCache = RTCAudioRepairCache()
     private(set) var selectedRoute: Int?
@@ -285,6 +293,7 @@ final class RTCEngine {
     /// datagram last arrived from a registered route.
     var consentAt: UInt64? { selectedRoute == nil ? nil : lastConsent }
     var lastInboundAt: UInt64? { lastDatagram }
+    var lastAudioAt: UInt64? { lastAudio }
     func health(now: UInt64) -> String {
         let age = selectedRoute == nil ? "none" : String(now >= lastConsent ? now - lastConsent : 0)
         let udpAge = lastDatagram.map { String(now >= $0 ? now - $0 : 0) } ?? "none"
@@ -303,11 +312,11 @@ final class RTCEngine {
         for route in routes.values { include(route.nextCheck) }
         for (receiver, _) in videoReceivers.values { include(receiver.nextDeadline) }
         if selectedRoute != nil { include(lastConsent + 30000) }
-        if outgoingSRTP != nil { include(nextReport) }
+        if outgoingSRTP != nil { include(nextReport); if peerFeedback != nil { include(nextFeedback) } }
         return earliest
     }
 
-    init(videoEnabled: Bool = false, name: String = "SwiftRTC", dataChannelEnabled: Bool = true, channelLabel: String = "events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) throws {
+    init(videoEnabled: Bool = false, name: String = "SwiftRTC", dataChannelEnabled: Bool = true, channelLabel: String = "events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, h264Level: UInt8? = nil, receiveCamera: Bool = true, offerOpusRED: Bool = true, offerTelephoneEvents: Bool = true, summarizesPeerFeedback: Bool = false, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) throws {
         guard (0...19).contains(additionalReceiveVideoSections), (!receiveOnlySharingVideo || (videoEnabled && additionalReceiveVideoSections < 19)),
               (!advertiseDataWireSSRC || dataChannelEnabled), (!reserveSharingSender || receiveOnlySharingVideo), (0...5).contains(additionalSendReceiveVideoSections), additionalSendReceiveVideoSections <= additionalReceiveVideoSections, videoEnabled || additionalReceiveVideoSections == 0,
               (256...1450).contains(maximumDatagramBytes) else { throw SwiftRTCError("Invalid RTP datagram budget.") }
@@ -319,6 +328,9 @@ final class RTCEngine {
         self.allowsDirectCameraUpgrade = allowsDirectCameraUpgrade
         self.cameraMID = videoEnabled ? "1" : nil
         self.h264Profile = h264Profile
+        self.h264Level = h264Level
+        self.receiveCamera = receiveCamera; self.offerOpusRED = offerOpusRED; self.offerTelephoneEvents = offerTelephoneEvents
+        peerFeedback = summarizesPeerFeedback ? RTCPeerFeedback() : nil
         self.offerReducedSizeRTCP = offerReducedSizeRTCP
         self.receiveOnlySharingVideo = receiveOnlySharingVideo
         self.additionalReceiveVideoSections = additionalReceiveVideoSections
@@ -350,7 +362,7 @@ final class RTCEngine {
     }
     func makeOffer() throws -> String {
         guard !answeredRemoteOffer else { throw SwiftRTCError("RTC negotiation is already in progress.") }
-        let offer = try RTCSDP.offer(ufrag: ufrag, password: password, fingerprint: identity.fingerprint, ssrc: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, tlsID: tlsID, dataChannelEnabled: dataChannelEnabled, additionalReceiveVideoSections: additionalReceiveVideoSections, extraSendVideoSSRCs: extraVideoSSRCs, receiveVideoRTX: receiveVideoRTX, receiveOnlySharingVideo: receiveOnlySharingVideo, dataWireSSRC: dataWireSSRC, sharingSenderSSRC: sharingSender?.ssrc, h264Profile: h264Profile, offerReducedSizeRTCP: offerReducedSizeRTCP, name: name)
+        let offer = try RTCSDP.offer(ufrag: ufrag, password: password, fingerprint: identity.fingerprint, ssrc: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, tlsID: tlsID, dataChannelEnabled: dataChannelEnabled, additionalReceiveVideoSections: additionalReceiveVideoSections, extraSendVideoSSRCs: extraVideoSSRCs, receiveVideoRTX: receiveVideoRTX, receiveOnlySharingVideo: receiveOnlySharingVideo, dataWireSSRC: dataWireSSRC, sharingSenderSSRC: sharingSender?.ssrc, h264Profile: h264Profile, h264Level: h264Level, offerReducedSizeRTCP: offerReducedSizeRTCP, name: name, receiveCamera: receiveCamera, offerOpusRED: offerOpusRED, offerTelephoneEvents: offerTelephoneEvents)
         localDescription = offer
         localOfferMade = true
         return offer
@@ -362,7 +374,7 @@ final class RTCEngine {
             receiveSharing: receiveOnlySharingVideo, sharingSSRC: sharingSender?.ssrc, receiveRTX: receiveVideoRTX,
             dataChannel: dataChannelEnabled, dataWireSSRC: dataWireSSRC, reducedSizeRTCP: offerReducedSizeRTCP) : nil
         let answer = try RTCSDP.answer(to: offer, ufrag: ufrag, password: password, fingerprint: identity.fingerprint,
-                                       audioSSRC: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, h264Profile: h264Profile,
+                                       audioSSRC: ssrc, videoSSRC: videoEnabled ? videoSSRC : nil, h264Profile: h264Profile, h264Level: h264Level,
                                        allowsDirectPresentation: allowsDirectPresentation,
                                        meeting: options, wireMIDs: wireMIDs, name: name)
         let peer = answer.remote
@@ -384,7 +396,7 @@ final class RTCEngine {
     func applyAnswer(_ answer: String) throws -> [RTCSDP.Candidate] {
         guard remote == nil else { throw SwiftRTCError("Swift engine already has an answer.") }
         let value = try RTCSDP(answer: answer, dataChannelOffered: dataChannelEnabled, receiveVideoRTX: receiveVideoRTX,
-                               h264Profile: h264Profile, dataChannelOptional: dataChannelOptional)
+                               h264Profile: h264Profile, h264Level: h264Level, dataChannelOptional: dataChannelOptional)
         guard videoEnabled || value.videos.isEmpty else { throw SwiftRTCError("The answer added video that was not offered.") }
         audioReceiver.nackEnabled = value.audioNack
         dtls = try RTCDTLS(identity: identity, peerFingerprint: value.fingerprint, omitALPN: omitDTLSALPN,
@@ -434,7 +446,7 @@ final class RTCEngine {
         guard let payload = [RTCSDP.offeredVideoPT, 102, 103].first(where: {
             $0 != remote.opusPayloadType && $0 != remote.audioREDPayloadType
         }) else { throw SwiftRTCError("No direct video payload type is available.") }
-        let profile = h264Profile == .high ? "64001f" : "42e01f"
+        let profile = RTCSDP.h264ProfileLevelID(profile: h264Profile, level: h264Level)
         let midExtension = remote.videos.first { $0.mid == cameraMID }?.midExtension ?? 1
         let track = kind == .camera ? "camera" : "sharing"
         let offer = try state.makeVideoOffer(kind: kind, sending: sending, current: updatedDirections) { mid in
@@ -472,7 +484,7 @@ final class RTCEngine {
         guard let field = offeredSection[0].split(separator: " ").last, let payload = UInt8(field) else {
             throw SwiftRTCError("The direct video offer has no payload type.")
         }
-        let answer = try RTCSDP(answer: sdp, dataChannelOffered: false, h264Profile: h264Profile,
+        let answer = try RTCSDP(answer: sdp, dataChannelOffered: false, h264Profile: h264Profile, h264Level: h264Level,
                                 receiveVideoPayloads: [mid: payload])
         guard let remote, answer.ufrag == remote.ufrag, answer.password == remote.password,
               answer.fingerprint == remote.fingerprint, answer.iceLite == remote.iceLite,
@@ -518,7 +530,7 @@ final class RTCEngine {
         }
         let acceptsCamera = videoEnabled || cameraMID != nil || kind == .camera
         let answer = try RTCSDP.answer(to: offer, ufrag: ufrag, password: password, fingerprint: identity.fingerprint,
-                                       audioSSRC: ssrc, videoSSRC: acceptsCamera ? videoSSRC : nil, h264Profile: h264Profile, name: name)
+                                       audioSSRC: ssrc, videoSSRC: acceptsCamera ? videoSSRC : nil, h264Profile: h264Profile, h264Level: h264Level, name: name)
         let peer = answer.remote
         let selectedMID = kind == .camera ? answer.cameraMID : answer.sharingMID
         guard selectedMID == mid, peer.ufrag == remote.ufrag, peer.password == remote.password,
@@ -681,12 +693,13 @@ final class RTCEngine {
         switch event {
         case .datagram(_, let data), .text(let data), .binary(let data), .opus(let data, _), .opusPacket(let data, _, _): size = data.count
         case .opusLost(_, _, let recovery): size = recovery?.count ?? 0
+        case .peerFeedback(let text): size = text.utf8.count
         case .h264(let unit, _, _, _, _): size = unit.nalUnits.reduce(0) { $0 + $1.count }
         case .audioContributors(let sources): size = sources.count * MemoryLayout<UInt32>.size
         case .connected, .channelReady, .channelUnavailable, .keyFrameRequested, .screenShareKeyFrameRequested,
              .opusGap, .opusRemoteLoss, .remoteAudioEnded, .remoteVideoEnded: size = 0
         }
-        guard events.count < 2048, eventBytes + size <= 2_097_152 else { throw SwiftRTCError("Swift WebRTC output queue exhausted.") }
+        guard events.count < 4096, eventBytes + size <= 4_194_304 else { throw SwiftRTCError("Swift WebRTC output queue exhausted.") }
         if case .datagram(_, let data) = event { note("s", data) }
         events.append(event); eventBytes += size
     }
@@ -716,6 +729,11 @@ final class RTCEngine {
             try retireIdleCameras(using: incomingSRTP, now: now)
             try sendReport(now: now)
             nextReport = now + 5000
+        }
+        if outgoingSRTP != nil, now >= nextFeedback, peerFeedback != nil {
+            let active = lastCameraFrameAt.map { now - $0 <= 10_000 } == true
+            if let line = peerFeedback!.summary(now: now, videoOctets: cameraSender.octets, videoActive: active) { try emit(.peerFeedback(line)) }
+            nextFeedback = now + 10_000
         }
         try drain(now: now)
     }
@@ -932,6 +950,7 @@ final class RTCEngine {
         if let cameraMID, updatedDirections[cameraMID]?.sends == false { return }
         guard let description = remote?.videos.first(where: { $0.mid == cameraMID && $0.canSend }) else { throw SwiftRTCError("Video sending was not negotiated.") }
         try sendVideo(unit, description: description, sender: cameraSender, now: now)
+        lastCameraFrameAt = now
     }
 
     func sendScreenShare(_ unit: H264AccessUnit, now: UInt64) throws {
@@ -953,7 +972,7 @@ final class RTCEngine {
         let payloads = try H264Packetizer.packetize(unit, maximumPayloadBytes: min(1400, maximumDatagramBytes - 12 - 16 - extensionBytes))
         // Admit a whole frame before consuming SRTP indices or emitting its first packet.
         let wireBytes = payloads.reduce(0) { $0 + $1.data.count + 28 + extensionBytes }
-        guard events.count + payloads.count <= 2048, eventBytes + wireBytes <= 2_097_152, sender.index + UInt64(payloads.count) < UInt64(1) << 48 else { throw SwiftRTCError("Video output queue exhausted; drain events before submitting another frame.") }
+        guard events.count + payloads.count <= 4096, eventBytes + wireBytes <= 4_194_304, sender.index + UInt64(payloads.count) < UInt64(1) << 48 else { throw SwiftRTCError("Video output queue exhausted; drain events before submitting another frame.") }
         for payload in payloads {
             let packet = try outgoingSRTP.protectAudio(payload: payload.data, payloadType: description.payloadType,
                 ssrc: sender.ssrc, timestamp: unit.timestamp, index: sender.index, marker: payload.marker, extensions: extensions)
@@ -1166,6 +1185,7 @@ final class RTCEngine {
         retireRemoteReplayState(ssrc, using: context, suppressLateAt: now)
         let replacement = RTCAudioReceiver()
         replacement.passThrough = audioReceiver.passThrough
+        replacement.simulatedLoss = audioReceiver.simulatedLoss
         replacement.nackEnabled = audioReceiver.nackEnabled
         replacement.roundTripMilliseconds = audioReceiver.roundTripMilliseconds
         audioReceiver = replacement
@@ -1254,6 +1274,8 @@ final class RTCEngine {
                 outboundLossEstimateQ8 = (outboundLossEstimateQ8 * 3 + observed * 256 + 2) / 4
                 try emit(.opusRemoteLoss(fraction: fraction))
             }
+            peerFeedback?.observe(type: type, reportCount: Int(flags & 31), body: bodyData, audioSSRC: ssrc,
+                                  videoSSRC: cameraSender.packets > 0 ? videoSSRC : nil)
             var body = RTCReader(bodyData)
             if type == 200, body.remaining >= 24 {
                 let source = try body.u32(), ntpSeconds = try body.u32(), fraction = try body.u32()
@@ -1264,6 +1286,7 @@ final class RTCEngine {
             } else if type == 206, flags & 31 == 1, body.remaining == 8 {
                 _ = try body.u32()
                 let target = try body.u32()
+                if target == videoSSRC { peerFeedback?.countPLI() }
                 if target == videoSSRC, cameraMID.flatMap({ updatedDirections[$0] })?.sends != false,
                    cameraSender.lastPLI.map({ now >= $0 + 250 }) ?? true {
                     cameraSender.lastPLI = now
@@ -1289,6 +1312,7 @@ final class RTCEngine {
                     let pid = try body.u16(), mask = try body.u16(); indices.append(pid)
                     for bit in 0..<16 where mask & (1 << bit) != 0 { indices.append(pid &+ UInt16(bit + 1)) }
                 }
+                if videoSender === cameraSender { peerFeedback?.countNACKs(indices.count) }
                 if let selectedRoute {
                     for packet in (videoSender?.repairs.repairs(indices, now: now) ?? repairCache.repairs(indices, now: now)) { try emit(.datagram(route: selectedRoute, packet)) }
                 }

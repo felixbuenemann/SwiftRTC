@@ -45,17 +45,17 @@ private func rtp(_ sequence: UInt64, timestamp: UInt32 = 90000, payload: Data, m
 }
 
 @Test func h264PacketBudgetIncludesEarlierNALUnitsAndMarkerFollowsTheLastNAL() throws {
-    let slice = nal(0x65, 1024)
+    let slice = nal(0x65, H264Packetizer.maximumPackets)
     let finalNAL = nal(0x61, 3)
     let supported = try H264AccessUnit(nalUnits: [slice, finalNAL], timestamp: 7)
     let packets = try H264Packetizer.packetize(supported, maximumPayloadBytes: 3)
-    #expect(packets.count == 1024)
-    #expect(packets[1022].data[1] == 0x45)
-    #expect(!packets[1022].marker)
+    #expect(packets.count == H264Packetizer.maximumPackets)
+    #expect(packets[packets.count - 2].data[1] == 0x45)
+    #expect(!packets[packets.count - 2].marker)
     #expect(packets.last == .init(data: finalNAL, marker: true))
     #expect(try H264Packetizer.reassemble(packets.map(\.data), timestamp: 7) == supported)
 
-    let overBudget = try H264AccessUnit(nalUnits: [finalNAL, nal(0x65, 1025)], timestamp: 7)
+    let overBudget = try H264AccessUnit(nalUnits: [finalNAL, nal(0x65, H264Packetizer.maximumPackets + 1)], timestamp: 7)
     #expect(throws: SwiftRTCError.self) {
         try H264Packetizer.packetize(overBudget, maximumPayloadBytes: 3)
     }

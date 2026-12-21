@@ -2,13 +2,15 @@ import Foundation
 
 /// One H.264 access unit. NAL units exclude AVCC length prefixes and Annex-B start codes.
 public struct H264AccessUnit: Sendable, Equatable {
+    /// A sharp key frame of a large screen with much text can exceed 1 MB.
+    public static let maximumBytes = 2_097_152
     public let nalUnits: [Data]
     /// RTP's 90 kHz clock, modulo 2^32. Each stream owns its timestamp origin.
     public let timestamp: UInt32
     public var isKeyFrame: Bool { nalUnits.contains { $0.first.map { $0 & 31 == 5 } == true } }
     public init(nalUnits: [Data], timestamp: UInt32) throws {
         guard !nalUnits.isEmpty, nalUnits.count <= 256,
-              nalUnits.reduce(0, { $0 + $1.count }) <= 1_048_576,
+              nalUnits.reduce(0, { $0 + $1.count }) <= H264AccessUnit.maximumBytes,
               nalUnits.allSatisfy({ unit in unit.first.map { $0 & 0x80 == 0 && (1...23).contains($0 & 31) } ?? false }) else {
             throw SwiftRTCError("Invalid or oversized H.264 access unit.")
         }
@@ -20,7 +22,7 @@ public struct H264AccessUnit: Sendable, Equatable {
     }
 
     static func avccBytes(_ bytes: UnsafeRawBufferPointer, lengthFieldBytes: Int, timestamp: UInt32) throws -> Self {
-        guard [1, 2, 4].contains(lengthFieldBytes), bytes.count <= 1_049_600 else { throw SwiftRTCError("Invalid AVCC data.") }
+        guard [1, 2, 4].contains(lengthFieldBytes), bytes.count <= H264AccessUnit.maximumBytes + 4 * 256 else { throw SwiftRTCError("Invalid AVCC data.") }
         var offset = 0
         var units: [Data] = []
         while offset < bytes.count {
@@ -42,6 +44,8 @@ public struct H264AccessUnit: Sendable, Equatable {
 
 /// RFC 6184 packetization-mode 1: single NAL, STAP-A, and FU-A. No interleaved mode.
 public enum H264Packetizer {
+    /// Enough for the largest access unit in packets of about 1.16 KB.
+    public static let maximumPackets = 2048
     public struct Payload: Sendable, Equatable {
         public let data: Data
         public let marker: Bool
@@ -58,7 +62,7 @@ public enum H264Packetizer {
                 let indicator = (unit[0] & 0x60) | 28, type = unit[0] & 31
                 let step = maximumPayloadBytes - 2
                 let fragmentCount = (unit.count - 2) / step + 1
-                guard fragmentCount <= 1024 - packets.count else {
+                guard fragmentCount <= H264Packetizer.maximumPackets - packets.count else {
                     throw SwiftRTCError("H.264 frame exceeds the RTP packet budget.")
                 }
                 unit.withUnsafeBytes { source in
@@ -96,7 +100,7 @@ public enum H264Packetizer {
                     packets.append(Payload(data: unit, marker: index == units.count))
                 }
             }
-            guard packets.count <= 1024 else { throw SwiftRTCError("H.264 frame exceeds the RTP packet budget.") }
+            guard packets.count <= H264Packetizer.maximumPackets else { throw SwiftRTCError("H.264 frame exceeds the RTP packet budget.") }
         }
         return packets
     }

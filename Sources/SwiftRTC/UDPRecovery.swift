@@ -2,24 +2,26 @@ import Network
 
 /// A burst of UDP errors gets one bounded grace period, not a new deadline for
 /// every failed packet. This does not refresh the engine's ICE consent timer.
-struct RTCUDPRecovery: Sendable {
-    static let graceMilliseconds: UInt64 = 6_000
+public struct RTCUDPRecovery: Sendable {
+    public static let graceMilliseconds: UInt64 = 6_000
     /// How long a running call may look for a new network path. The engine's
     /// consent check allows 30 seconds without an answer.
-    static let migrationMilliseconds: UInt64 = 25_000
-    private(set) var deadline: UInt64?
-    private(set) var restartAttempts = 0
+    public static let migrationMilliseconds: UInt64 = 25_000
+    public private(set) var deadline: UInt64?
+    public private(set) var restartAttempts = 0
+    public init() {}
 
-    mutating func begin(now: UInt64, grace: UInt64 = RTCUDPRecovery.graceMilliseconds) -> UInt64 {
+    @discardableResult
+    public mutating func begin(now: UInt64, grace: UInt64 = RTCUDPRecovery.graceMilliseconds) -> UInt64 {
         if let deadline { return deadline }
         let value = now + grace
         deadline = value
         return value
     }
-    mutating func received() { deadline = nil; restartAttempts = 0 }
-    func expired(now: UInt64) -> Bool { deadline.map { now >= $0 } ?? false }
+    public mutating func received() { deadline = nil; restartAttempts = 0 }
+    public func expired(now: UInt64) -> Bool { deadline.map { now >= $0 } ?? false }
 
-    mutating func reserveRestart(now: UInt64) -> UInt64? {
+    public mutating func reserveRestart(now: UInt64) -> UInt64? {
         guard let deadline, restartAttempts < 2 else { return nil }
         let delay: UInt64 = restartAttempts == 0 ? 250 : 1000
         guard now + delay < deadline else { return nil }
@@ -27,7 +29,7 @@ struct RTCUDPRecovery: Sendable {
         return delay
     }
 
-    static func isTemporary(_ error: NWError) -> Bool {
+    public static func isTemporary(_ error: NWError) -> Bool {
         guard case .posix(let code) = error else { return false }
         return switch code {
         case .EHOSTUNREACH, .ENETUNREACH, .ENETDOWN, .EADDRNOTAVAIL,

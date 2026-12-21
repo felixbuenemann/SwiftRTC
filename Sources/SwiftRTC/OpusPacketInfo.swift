@@ -3,13 +3,14 @@ import Foundation
 /// RFC 6716 packet framing and SILK LBRR-presence inspection. This does not
 /// decode or modify audio. See sections 3 and 4.2.3:
 /// https://www.rfc-editor.org/rfc/rfc6716.html#section-4.2.3
-struct OpusPacketInfo {
-    enum Mode: String { case silk, hybrid, celt }
-    let mode: Mode
-    let samples: Int
-    let hasFEC: Bool
+public struct OpusPacketInfo: Sendable {
+    public enum Mode: String, Sendable { case silk, hybrid, celt }
+    public let mode: Mode
+    /// Samples at 48 kHz in all of the packet's frames.
+    public let samples: Int
+    public let hasFEC: Bool
 
-    init?(_ packet: Data) {
+    public init?(_ packet: Data) {
         guard !packet.isEmpty, packet.count <= 2000 else { return nil }
         let bytes = [UInt8](packet), toc = bytes[0], configuration = Int(toc >> 3)
         mode = configuration >= 16 ? .celt : (configuration >= 12 ? .hybrid : .silk)

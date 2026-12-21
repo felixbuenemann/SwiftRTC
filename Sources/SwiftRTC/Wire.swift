@@ -5,17 +5,17 @@ public struct SwiftRTCError: LocalizedError, Sendable, Equatable {
     public let message: String
     public let isNetworkFailure: Bool
     public var errorDescription: String? { message }
-    init(_ message: String, isNetworkFailure: Bool = false) {
+    public init(_ message: String, isNetworkFailure: Bool = false) {
         self.message = message; self.isNetworkFailure = isNetworkFailure
     }
 }
 
 /// Bounds-checked network-byte-order parsing, also used by malformed-packet tests.
-struct RTCReader {
-    let bytes: Data
-    private(set) var offset = 0
-    var remaining: Int { bytes.count - offset }
-    init(_ bytes: Data) { self.bytes = Data(bytes) }
+public struct RTCReader {
+    public let bytes: Data
+    public private(set) var offset = 0
+    public var remaining: Int { bytes.count - offset }
+    public init(_ bytes: Data) { self.bytes = Data(bytes) }
     private mutating func readRange(_ count: Int) throws -> Range<Int> {
         guard count >= 0, count <= remaining else {
             throw SwiftRTCError("Truncated transport packet at \(offset): need \(count), have \(remaining).")
@@ -24,22 +24,22 @@ struct RTCReader {
         offset += count
         return start..<offset
     }
-    mutating func take(_ count: Int) throws -> Data {
+    public mutating func take(_ count: Int) throws -> Data {
         let range = try readRange(count)
         return bytes.subdata(in: range)
     }
     mutating func takeView(_ count: Int) throws -> Data {
         bytes[try readRange(count)]
     }
-    mutating func integer(_ count: Int) throws -> UInt64 {
+    public mutating func integer(_ count: Int) throws -> UInt64 {
         guard (1...8).contains(count) else { throw SwiftRTCError("Invalid integer width.") }
         let range = try readRange(count)
         return range.reduce(UInt64(0)) { ($0 << 8) | UInt64(bytes[$1]) }
     }
-    mutating func u8() throws -> UInt8 { UInt8(try integer(1)) }
-    mutating func u16() throws -> UInt16 { UInt16(try integer(2)) }
-    mutating func u24() throws -> Int { Int(try integer(3)) }
-    mutating func u32() throws -> UInt32 { UInt32(try integer(4)) }
+    public mutating func u8() throws -> UInt8 { UInt8(try integer(1)) }
+    public mutating func u16() throws -> UInt16 { UInt16(try integer(2)) }
+    public mutating func u24() throws -> Int { Int(try integer(3)) }
+    public mutating func u32() throws -> UInt32 { UInt32(try integer(4)) }
 }
 
 extension Data {

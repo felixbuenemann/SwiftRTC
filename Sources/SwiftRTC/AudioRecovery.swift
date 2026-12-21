@@ -107,8 +107,15 @@ final class RTCAudioReceiver {
     }
 
     /// False if the packet was not taken: invalid, from another source, late or a duplicate.
+    /// Test only: drop 10 of every 100 packets on arrival, one triple and one pair among them.
+    var simulatedLoss = false
+    private var simulatedIndex = 0
     @discardableResult
     func push(_ audio: RTCSRTP.Audio, now: UInt64, recoveredRED: Bool = false) -> Bool {
+        if simulatedLoss, !recoveredRED {
+            simulatedIndex += 1
+            if [7, 19, 33, 34, 52, 68, 69, 70, 81, 95].contains(simulatedIndex % 100) { return false }
+        }
         guard let info = OpusPacketInfo(audio.payload), info.samples > 0 else { return false }
         if let ssrc, ssrc != audio.ssrc { return false }
         if needsPlayoutAnchor, let expected {

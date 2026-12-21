@@ -21,7 +21,7 @@ extension RTCSDP {
     /// Direct calls can receive one camera and a separate presentation. A
     /// meeting can additionally negotiate gallery cameras and a share sender.
     static func answer(to offer: String, ufrag: String, password: String, fingerprint: Data,
-                       audioSSRC: UInt32, videoSSRC: UInt32?, h264Profile: H264Profile,
+                       audioSSRC: UInt32, videoSSRC: UInt32?, h264Profile: H264Profile, h264Level: UInt8? = nil,
                        allowsDirectPresentation: Bool = true,
                        meeting: MeetingAnswerOptions? = nil, wireMIDs: [String: String] = [:], name: String = "SwiftRTC") throws -> OfferAnswer {
         let cname = name.lowercased()
@@ -58,7 +58,7 @@ extension RTCSDP {
         let audioPayloads = [opus] + (red.map { [$0] } ?? []) + telephoneEvents.map(\.payloadType)
 
         var video = bundle.contains(audio.mid) ? selectVideo(sections, bundle: Set(bundle), audioPayloads: audioPayloads,
-                            videoSSRC: videoSSRC, profile: h264Profile, allowsDirectPresentation: allowsDirectPresentation,
+                            videoSSRC: videoSSRC, profile: h264Profile, level: h264Level, allowsDirectPresentation: allowsDirectPresentation,
                             meeting: meeting) : []
         if meeting == nil {
             let otherSources = video.filter { !$0.sharing }.reduce(into: audio.sourceIDs) {
@@ -80,7 +80,7 @@ extension RTCSDP {
         let peerData = data.map { [$0.mediaLine(port: $0.fields[1], formats: [$0.fields[3]])] + $0.lines } ?? []
         let remote = try RTCSDP(answer: sdpLines(mediaLines + peerData),
                                 dataChannelOffered: data != nil, receiveVideoRTX: meeting?.receiveRTX ?? false,
-                                h264Profile: h264Profile, answeringOffer: true, wireMIDs: wireMIDs)
+                                h264Profile: h264Profile, h264Level: h264Level, answeringOffer: true, wireMIDs: wireMIDs)
         let setup = remote.setup == "active" ? "passive" : "active"
         let hash = fingerprint.map { String(format: "%02X", $0) }.joined(separator: ":")
         let transport = ["a=ice-ufrag:\(ufrag)", "a=ice-pwd:\(password)", "a=fingerprint:sha-256 \(hash)", "a=setup:\(setup)"]
@@ -121,7 +121,7 @@ extension RTCSDP {
     }
 
     private static func selectVideo(_ sections: [OfferedMedia], bundle: Set<String>, audioPayloads: [UInt8],
-                                    videoSSRC: UInt32?, profile: H264Profile, allowsDirectPresentation: Bool,
+                                    videoSSRC: UInt32?, profile: H264Profile, level configuredLevel: UInt8?, allowsDirectPresentation: Bool,
                                     meeting: MeetingAnswerOptions?) -> [VideoSelection] {
         let acceptsSharing = meeting.map { $0.receiveSharing && videoSSRC != nil } ?? allowsDirectPresentation
         var video: [VideoSelection] = [], cameraCount = 0, sharingSelected = false, primarySenderSelected = false
@@ -137,7 +137,7 @@ extension RTCSDP {
             }
             let availableSender = sharing ? meeting?.sharingSSRC : (primarySenderSelected ? nil : videoSSRC)
             for pt in section.payloads(for: "h264/90000") where !audioPayloads.contains(pt) {
-                guard let levelID = h264ProfileLevel(section.formatParameters(pt) ?? "", configuredProfile: profile),
+                guard let levelID = h264ProfileLevel(section.formatParameters(pt) ?? "", configuredProfile: profile, configuredLevel: configuredLevel),
                       let level = UInt8(levelID.suffix(2), radix: 16) else { continue }
                 let sender = direction != .sendOnly && level >= 31 ? availableSender : nil
                 if meeting == nil, !sharing, direction != .sendOnly, sender == nil { continue }

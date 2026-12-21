@@ -29,6 +29,18 @@ public final class RTCSession {
         /// Hand every received Opus packet on as it arrives, as `.opusPacket`, for the
         /// owner's own jitter buffer. Off, the transport times the playout itself.
         public var audioPassThrough = false
+        /// The H.264 level to offer, such as 0x33 for 5.1; the answer may then use up to that
+        /// level. Nil offers Teamz's validated limits: level 3.1 with explicit frame size and rate.
+        public var h264Level: UInt8?
+        /// Offer the camera section as send-only, for peers that never send video.
+        public var receiveCamera = true
+        /// Offer RFC 2198 redundant Opus (RED) and RFC 4733 telephone events.
+        public var offerOpusRED = true
+        public var offerTelephoneEvents = true
+        /// Emit `.peerFeedback` lines summarising the peer's receiver reports, NACKs and PLIs.
+        public var summarizesPeerFeedback = false
+        /// Test only: drop 10 of every 100 received audio packets, as a lossy network would.
+        public var simulatesAudioLoss = false
         public init(videoEnabled: Bool = true, name: String = "SwiftRTC", dataChannelEnabled: Bool = true, channelLabel: String = "events", maximumDatagramBytes: Int = 1200, omitDTLSALPN: Bool = false, additionalReceiveVideoSections: Int = 0, additionalSendReceiveVideoSections: Int = 0, receiveVideoRTX: Bool = false, receiveOnlySharingVideo: Bool = false, advertiseDataWireSSRC: Bool = false, reserveSharingSender: Bool = false, h264Profile: H264Profile = .baseline, offerReducedSizeRTCP: Bool = false, dataChannelOptional: Bool = false, allowsDirectPresentation: Bool = true, allowsDirectCameraUpgrade: Bool = true) {
             self.allowsDirectPresentation = allowsDirectPresentation
             self.allowsDirectCameraUpgrade = allowsDirectCameraUpgrade
@@ -166,12 +178,16 @@ public final class RTCSession {
         case remoteVideoEnded(ssrc: UInt32, mid: String, ordinal: UInt64)
         /// Feed this into HardwareVideoEncoder.encode(..., forceKeyFrame: true).
         case keyFrameRequested, screenShareKeyFrameRequested
+        /// With `summarizesPeerFeedback`: one call-log line on what the peer reports about the
+        /// audio and video it receives (loss, jitter, round-trip time, NACKs and PLIs).
+        case peerFeedback(String)
     }
     private let engine: RTCEngine
     public init(configuration: Configuration = .init()) throws {
         engine = try RTCEngine(videoEnabled: configuration.videoEnabled, name: configuration.name, dataChannelEnabled: configuration.dataChannelEnabled, channelLabel: configuration.channelLabel,
-            maximumDatagramBytes: configuration.maximumDatagramBytes, omitDTLSALPN: configuration.omitDTLSALPN, additionalReceiveVideoSections: configuration.additionalReceiveVideoSections, additionalSendReceiveVideoSections: configuration.additionalSendReceiveVideoSections, receiveVideoRTX: configuration.receiveVideoRTX, receiveOnlySharingVideo: configuration.receiveOnlySharingVideo, advertiseDataWireSSRC: configuration.advertiseDataWireSSRC, reserveSharingSender: configuration.reserveSharingSender, h264Profile: configuration.h264Profile, offerReducedSizeRTCP: configuration.offerReducedSizeRTCP, dataChannelOptional: configuration.dataChannelOptional, allowsDirectPresentation: configuration.allowsDirectPresentation, allowsDirectCameraUpgrade: configuration.allowsDirectCameraUpgrade)
+            maximumDatagramBytes: configuration.maximumDatagramBytes, omitDTLSALPN: configuration.omitDTLSALPN, additionalReceiveVideoSections: configuration.additionalReceiveVideoSections, additionalSendReceiveVideoSections: configuration.additionalSendReceiveVideoSections, receiveVideoRTX: configuration.receiveVideoRTX, receiveOnlySharingVideo: configuration.receiveOnlySharingVideo, advertiseDataWireSSRC: configuration.advertiseDataWireSSRC, reserveSharingSender: configuration.reserveSharingSender, h264Profile: configuration.h264Profile, h264Level: configuration.h264Level, receiveCamera: configuration.receiveCamera, offerOpusRED: configuration.offerOpusRED, offerTelephoneEvents: configuration.offerTelephoneEvents, summarizesPeerFeedback: configuration.summarizesPeerFeedback, offerReducedSizeRTCP: configuration.offerReducedSizeRTCP, dataChannelOptional: configuration.dataChannelOptional, allowsDirectPresentation: configuration.allowsDirectPresentation, allowsDirectCameraUpgrade: configuration.allowsDirectCameraUpgrade)
         engine.audioPassThrough = configuration.audioPassThrough
+        engine.simulatedAudioLoss = configuration.simulatesAudioLoss
     }
     public var diagnostics: Diagnostics { engine.diagnostics }
     public var remoteAudioPreferences: AudioPreferences? { engine.remoteAudioPreferences }
@@ -241,8 +257,11 @@ public final class RTCSession {
     }
     public func removeRoute(_ id: Int) throws { try engine.removeRoute(id) }
     public func checkConsent(now: UInt64) throws { try engine.checkConsent(now: now) }
-    var consentAt: UInt64? { engine.consentAt }
-    var lastInboundAt: UInt64? { engine.lastInboundAt }
+    /// When the selected route last answered a consent check, any datagram last arrived and
+    /// audio last arrived, on the owner's monotonic millisecond clock.
+    public var consentAt: UInt64? { engine.consentAt }
+    public var lastInboundAt: UInt64? { engine.lastInboundAt }
+    public var lastAudioAt: UInt64? { engine.lastAudioAt }
     public func receive(_ data: Data, route: Int, now: UInt64) throws { try engine.receive(data, route: route, now: now) }
     public func tick(now: UInt64) throws { try engine.tick(now: now) }
     /// Opus timestamps use 48 kHz. No PCM encoding is performed here.
